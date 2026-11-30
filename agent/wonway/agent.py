@@ -45,6 +45,8 @@ class AgentConfig:
     target_krw_share_bps: int = 5_000  # target KRW share of desk NAV
     rebalance_band_bps: int = 1_000  # tolerated drift around the target
     max_rebalance_cost_bps: int = 60  # worst execution vs reference accepted when rebalancing
+    soft_per_trade_cap_usd: int | None = None  # agent-side size cap; can only tighten the on-chain cap
+    tick_interval_s: float = 15.0  # how often the monitoring loop runs
 
 
 @dataclass
@@ -240,7 +242,7 @@ class FxAgent:
         krw_value = self._krw_to_usd(balances.krw, ref)
         nav = balances.usd + krw_value
         gap_usd = abs(nav * self.config.target_krw_share_bps // BPS - krw_value)
-        cap_usd = min(gap_usd, limits.per_trade_cap_usd, self.desk.remaining_daily_usd(now))
+        cap_usd = min(gap_usd, self._per_trade_cap(), self.desk.remaining_daily_usd(now))
         pool_share = self.config.max_pool_share_bps
         if usd_to_krw:
             cap_in = min(cap_usd, balances.usd - self.config.min_usd_reserve, state.reserve_usd * pool_share // BPS)
@@ -352,7 +354,7 @@ class FxAgent:
         if self.desk.paused():
             return "", 0, 0, "desk is paused"
         limits = self.desk.limits()
-        cap_usd = min(remaining_usd, limits.per_trade_cap_usd, self.desk.remaining_daily_usd(now))
+        cap_usd = min(remaining_usd, self._per_trade_cap(), self.desk.remaining_daily_usd(now))
         if cap_usd <= 0:
             return "", 0, 0, "daily cap reached"
         balances = self.desk.balances()
@@ -394,6 +396,11 @@ class FxAgent:
     def _guard_floor(self, usd_to_krw: bool, amount_in: int, ref: int) -> int:
         return fxmath.guard_floor(self._ref_out(usd_to_krw, amount_in, ref), self.desk.limits().max_deviation_bps)
 
+    def _per_trade_cap(self) -> int:
+        on_chain = self.desk.limits().per_trade_cap_usd
+        soft = self.config.soft_per_trade_cap_usd
+        return min(on_chain, soft) if soft else on_chain
+
     def _refuse(self, now: float, action: str, reason: str, **fields: Any) -> dict[str, Any]:
         self.refusal_count += 1
         return self.journal.record(now, "refuse", action=action, reason=reason, **fields)
@@ -404,7 +411,7 @@ class FxAgent:
         balances = self.desk.balances()
         state = self.venue.state()
         share = self.config.max_pool_share_bps
-        cap_usd = min(limits.per_trade_cap_usd, self.desk.remaining_daily_usd(now))
+        cap_usd = min(self._per_trade_cap(), self.desk.remaining_daily_usd(now))
         if usd_to_krw:
             caps = [cap_usd, balances.usd - self.config.min_usd_reserve, state.reserve_usd * share // BPS]
         else:
