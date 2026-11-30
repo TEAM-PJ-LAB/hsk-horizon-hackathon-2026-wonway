@@ -1,0 +1,29 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# node / hardhat
+node_modules/
+contracts/artifacts/
+contracts/cache/
+
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+
+# runtime data
+agent/data/
+*.sqlite3
+*.log
+
+# os / editor
+.DS_Store
+.idea/
+.vscode/

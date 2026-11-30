@@ -1,0 +1,29 @@
+{
+  "name": "wonway-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "WonWay smart contracts: tKRW test token, FxDesk risk-bounded FX vault, SettlementRegistry.",
+  "license": "MIT",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "test:offline": "WONWAY_LOCAL_SOLCJS=1 hardhat test",
+    "node": "hardhat node",
+    "deploy:local": "hardhat run scripts/deploy.js --network localhost",
+    "deploy:testnet": "hardhat run scripts/deploy.js --network hskTestnet",
+    "deploy:mainnet": "hardhat run scripts/deploy.js --network hskMainnet"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-chai-matchers": "^2.0.8",
+    "@nomicfoundation/hardhat-ethers": "^3.0.8",
+    "@nomicfoundation/hardhat-network-helpers": "^1.0.12",
+    "chai": "^4.5.0",
+    "dotenv": "^16.4.5",
+    "ethers": "^6.13.4",
+    "hardhat": "^2.22.17",
+    "solc": "0.8.24"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "^5.1.0"
+  }
+}
