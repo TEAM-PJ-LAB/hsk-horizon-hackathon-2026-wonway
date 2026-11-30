@@ -216,6 +216,60 @@ describe("FxDesk + SettlementRegistry: invoice settlement", function () {
       .withArgs(Status.Settled);
   });
 
+  it("fills an invoice from desk inventory at a quoted spread, without touching the venue", async function () {
+    const { desk, registry, operator, seller, tKRW, tUSD, pool, id } = await loadFixture(paidInvoiceFixture);
+    const usdIn = usd(3_000);
+    const refOut = krw(4_200_000);
+    const krwOut = (refOut * 9980n) / 10000n; // 20 bps desk spread
+    const reservesBefore = await pool.getReserves();
+    const peakBefore = await desk.peakNavUsd();
+
+    const tx = desk.connect(operator).fillInvoiceInternal(id, usdIn, krwOut);
+    await expect(tx).to.emit(desk, "InternalFill").withArgs(id, usdIn, krwOut, refOut);
+    await expect(tx).to.emit(desk, "InvoiceFilled").withArgs(id, seller.address, usdIn, krwOut);
+    await expect(tx).to.emit(registry, "InvoiceSettled").withArgs(id, usdIn, krwOut);
+
+    expect(await tKRW.balanceOf(seller.address)).to.equal(krwOut);
+    expect(await tKRW.balanceOf(desk.target)).to.equal(krw(140_000_000) - krwOut);
+    expect(await tUSD.balanceOf(desk.target)).to.equal(usd(100_000));
+    expect(await pool.getReserves()).to.deep.equal(reservesBefore);
+
+    // The desk keeps the 20 bps spread: NAV ends 6 USD above the adjusted baseline.
+    expect(await desk.navUsd()).to.equal(peakBefore - usdIn + usd(6));
+    expect(await desk.peakNavUsd()).to.equal(peakBefore - usdIn + usd(6));
+    expect(await desk.paused()).to.equal(false);
+  });
+
+  it("bounds an inventory fill between the deviation guard and the reference value", async function () {
+    const { desk, registry, operator, other, id } = await loadFixture(paidInvoiceFixture);
+    const usdIn = usd(1_000);
+    const refOut = krw(1_400_000);
+    const floor = await desk.guardFloor(true, usdIn);
+
+    await expect(desk.connect(operator).fillInvoiceInternal(id, usdIn, floor - 1n))
+      .to.be.revertedWithCustomError(desk, "MinOutBelowGuard")
+      .withArgs(floor - 1n, floor);
+    await expect(desk.connect(operator).fillInvoiceInternal(id, usdIn, refOut + 1n))
+      .to.be.revertedWithCustomError(desk, "AboveReference")
+      .withArgs(refOut + 1n, refOut);
+    await expect(desk.connect(other).fillInvoiceInternal(id, usdIn, refOut)).to.be.revertedWithCustomError(
+      desk,
+      "NotOperator"
+    );
+    await expect(desk.connect(operator).fillInvoiceInternal(id, usd(10_001), refOut)).to.be.revertedWithCustomError(
+      desk,
+      "PerTradeCapExceeded"
+    );
+    await expect(desk.connect(operator).fillInvoiceInternal(ref("unknown"), usdIn, refOut))
+      .to.be.revertedWithCustomError(registry, "WrongStatus")
+      .withArgs(Status.None);
+
+    // Both bounds are inclusive.
+    await desk.connect(operator).fillInvoiceInternal(id, usdIn, floor);
+    await desk.connect(operator).fillInvoiceInternal(id, usdIn, refOut);
+    expect(await registry.remainingUsd(id)).to.equal(usd(1_000));
+  });
+
   it("applies the desk limits to invoice fills", async function () {
     const { desk, registry, operator, seller, buyer, attester, other } = await loadFixture(paidInvoiceFixture);
     const big = await registerInvoice(registry, seller, usd(20_000), { nonce: 5 });

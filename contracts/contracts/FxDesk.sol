@@ -71,11 +71,13 @@ contract FxDesk is Ownable, ReentrancyGuard {
     event Withdrawn(uint256 usdAmount, uint256 krwAmount, address indexed to);
     event Swapped(bool indexed usdToKrw, uint256 amountIn, uint256 amountOut, uint256 refOut, uint256 refRateE18);
     event InvoiceFilled(bytes32 indexed id, address indexed payee, uint256 usdIn, uint256 krwOut);
+    event InternalFill(bytes32 indexed id, uint256 usdIn, uint256 krwOut, uint256 refOut);
     event Paused(address indexed by);
     event Unpaused(address indexed by);
     event PeakReset(uint256 peakNavUsd);
     event DrawdownBreakerTripped(uint256 navUsd, uint256 peakNavUsd);
 
+    error AboveReference(uint256 krwOut, uint256 refOut);
     error DailyCapExceeded(uint256 usedUsd, uint256 tradeUsd, uint256 capUsd);
     error InsufficientOutput(uint256 amountOut, uint256 minOut);
     error InvalidLimits();
@@ -266,6 +268,26 @@ contract FxDesk is Ownable, ReentrancyGuard {
         // payout is not a trading loss: take it out of the drawdown baseline.
         _reducePeak(usdIn);
         emit InvoiceFilled(id, payee, usdIn, krwOut);
+        _postTrade();
+    }
+
+    /// @notice Deliver KRW to the invoice payee straight from desk inventory (principal fill).
+    /// @dev The agent quotes `krwOut`; the contract bounds it on both sides. It may not be
+    ///      worse for the seller than the deviation guard allows, and it may not exceed the
+    ///      reference value, so a compromised operator cannot drain inventory by overpaying.
+    function fillInvoiceInternal(bytes32 id, uint256 usdIn, uint256 krwOut) external onlyOperator nonReentrant {
+        _preTrade(usdIn);
+        uint256 refOut = usdToKrwAtRef(usdIn);
+        uint256 floor_ = Math.mulDiv(refOut, BPS - limits.maxDeviationBps, BPS);
+        if (krwOut < floor_) revert MinOutBelowGuard(krwOut, floor_);
+        if (krwOut > refOut) revert AboveReference(krwOut, refOut);
+
+        address payee = registry.payeeOf(id);
+        registry.recordFill(id, usdIn, krwOut);
+        krw.safeTransfer(payee, krwOut);
+        _reducePeak(usdIn);
+        emit InvoiceFilled(id, payee, usdIn, krwOut);
+        emit InternalFill(id, usdIn, krwOut, refOut);
         _postTrade();
     }
 

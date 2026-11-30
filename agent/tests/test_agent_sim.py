@@ -5,7 +5,7 @@ import pytest
 from wonway import fxmath
 from wonway.agent import AgentConfig, FxAgent
 from wonway.fxmath import to_rate_e18
-from wonway.ports import DeskError, VenueError
+from wonway.ports import Balances, DeskError, VenueError
 from wonway.rates import RateFeed, StaticRateProvider
 from wonway.risk import DAY_SECONDS, RiskLimits
 from wonway.sim import SimDesk, SimRegistry, SimVenue
@@ -202,7 +202,7 @@ def test_snapshot_reports_the_desk_state():
 
 def test_invoice_is_converted_in_guarded_slices_and_settled():
     limits = RiskLimits(per_trade_cap_usd=10_000 * USD, daily_cap_usd=200_000 * USD)
-    world = make_world(limits=limits)
+    world = make_world(limits=limits, config=AgentConfig(prefer_internal_fill=False))
     invoice_id = paid_invoice(world, 20_000)
 
     report = world.agent.convert_invoice(invoice_id, NOW + 1, slice_interval_s=5, between_slices=world.agent.tick)
@@ -227,7 +227,7 @@ def test_invoice_is_converted_in_guarded_slices_and_settled():
 
 
 def test_conversion_pauses_at_the_guard_and_resumes_after_the_pool_recovers():
-    world = make_world()
+    world = make_world(config=AgentConfig(prefer_internal_fill=False))
     invoice_id = paid_invoice(world, 20_000)
 
     first = world.agent.convert_invoice(invoice_id, NOW + 1)  # no rebalancing between slices
@@ -273,6 +273,105 @@ def test_conversion_stops_at_the_daily_cap_and_continues_on_later_days():
     assert day3.usd_filled == 4_000 * USD
     assert day3.complete and day3.stopped_reason == ""
     assert world.registry.status(invoice_id) == "settled"
+
+
+def test_invoice_is_paid_from_desk_inventory_at_the_quoted_spread():
+    world = make_world()
+    invoice_id = paid_invoice(world, 20_000)
+    reserves = world.venue.state()
+
+    report = world.agent.convert_invoice(invoice_id, NOW + 1)
+
+    assert report.complete and report.stopped_reason == ""
+    assert [s["route"] for s in report.slices] == ["inventory", "inventory"]
+    assert all(s["shortfall_bps"] == 20 for s in report.slices)
+    # 20,000 USD at 1,400 KRW/USD minus the 20 bps desk spread.
+    assert report.krw_delivered == 27_944_000 * KRW
+    assert world.desk.payouts["seller"] == 27_944_000 * KRW
+    assert world.desk.balances() == Balances(100_000 * USD, (140_000_000 - 27_944_000) * KRW)
+    assert world.venue.state() == reserves  # the venue was not touched
+
+    assert world.agent.spread_income_usd == 40 * USD
+    assert world.agent.snapshot(NOW + 2)["spread_income_usd"] == 40
+    assert not world.desk.paused()
+    assert world.desk.nav_usd() == world.desk.peak_nav_usd() == 180_040 * USD
+
+
+def test_conversion_falls_back_to_the_venue_when_krw_inventory_runs_out():
+    world = make_world(desk_krw=7_000_000)  # worth 5,000 USD at the reference rate
+    invoice_id = paid_invoice(world, 8_000)
+
+    report = world.agent.convert_invoice(invoice_id, NOW + 1)
+
+    assert report.complete
+    assert [s["route"] for s in report.slices] == ["inventory", "venue"]
+    assert report.slices[0]["shortfall_bps"] == 20
+    assert 20 < report.slices[1]["shortfall_bps"] <= 100
+    assert world.desk.balances().krw < 1 * KRW  # the KRW inventory was used up first
+    assert world.desk.balances().usd < 100_000 * USD  # the rest was bought on the venue
+    assert world.desk.payouts["seller"] == report.krw_delivered
+
+
+def test_sim_desk_bounds_inventory_fills_like_the_contract():
+    world = make_world()
+    invoice_id = paid_invoice(world, 3_000)
+    ref_out = 1_400_000 * KRW
+    floor = fxmath.guard_floor(ref_out, 100)
+
+    with pytest.raises(DeskError, match="MinOutBelowGuard"):
+        world.desk.fill_invoice_internal(invoice_id, 1_000 * USD, floor - 1, NOW)
+    with pytest.raises(DeskError, match="AboveReference"):
+        world.desk.fill_invoice_internal(invoice_id, 1_000 * USD, ref_out + 1, NOW)
+    with pytest.raises(DeskError, match="Overfill"):
+        world.desk.fill_invoice_internal(invoice_id, 3_001 * USD, ref_out, NOW)
+    with pytest.raises(DeskError, match="WrongStatus"):
+        world.desk.fill_invoice_internal("0xmissing", 1_000 * USD, ref_out, NOW)
+    assert world.desk.remaining_daily_usd(NOW) == 50_000 * USD  # rejected fills consume nothing
+
+    assert world.desk.fill_invoice_internal(invoice_id, 1_000 * USD, floor, NOW) == floor
+    assert world.desk.fill_invoice_internal(invoice_id, 1_000 * USD, ref_out, NOW) == ref_out
+    assert world.registry.remaining_usd(invoice_id) == 1_000 * USD
+
+
+# --------------------------------------------------------------------------- inventory rebalancing
+
+
+def test_agent_rebalances_a_skewed_inventory_at_a_bounded_cost():
+    world = make_world(desk_usd=150_000, desk_krw=70_000_000)  # KRW is 25% of NAV, target 50% +/- 10%
+    assert world.agent.krw_share_bps() == 2_500
+
+    entry = world.agent.tick(NOW + 1)
+    assert entry["kind"] == "rebalance" and entry["side"] == "buy_krw"
+    assert 0 < entry["cost_bps"] <= 60
+    assert entry["trade_usd"] <= 10_000
+    assert world.agent.krw_share_bps() > 2_500
+    assert world.agent.rebalance_cost_usd > 0 and world.agent.rebalance_count == 1
+
+    # The pool now sits ~60 bps from the reference rate: buying more would cost too much,
+    # and selling the KRW straight back for the spread would undo the rebalance.
+    again = world.agent.tick(NOW + 2)
+    assert again["kind"] == "refuse" and again["action"] == "rebalance"
+    assert world.agent.trade_count == 0
+
+    # Once outside flow brings the pool back, the agent carries on.
+    world.venue.reserve_usd, world.venue.reserve_krw = 1_000_000 * USD, 1_400_000_000 * KRW
+    assert world.agent.tick(NOW + 3)["kind"] == "rebalance"
+    assert world.agent.rebalance_count == 2
+
+
+def test_spread_capture_takes_priority_when_it_also_fixes_the_skew():
+    world = make_world(desk_usd=150_000, desk_krw=70_000_000)
+    world.provider.set(1380)  # the pool sells KRW cheaply, and the desk needs KRW anyway
+    entry = world.agent.tick(NOW + 1)
+    assert entry["kind"] == "trade" and entry["side"] == "buy_krw"
+    assert entry["profit_usd"] > 0
+
+
+def test_balanced_inventory_is_left_alone():
+    world = make_world()
+    assert world.agent.tick(NOW + 1)["kind"] == "idle"
+    assert world.agent.rebalance_count == 0
+    assert world.agent.snapshot(NOW + 2)["krw_share_bps"] == 5_000
 
 
 # --------------------------------------------------------------------------- simulator fidelity

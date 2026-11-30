@@ -234,6 +234,34 @@ class SimDesk:
         self._post_trade()
         return krw_out
 
+    def fill_invoice_internal(self, invoice_id: str, usd_in: int, krw_out: int, now: float) -> int:
+        """Mirror of FxDesk.fillInvoiceInternal: pay the seller from desk inventory."""
+        status = self.registry.status(invoice_id)
+        if status != "paid":
+            raise DeskError(f"WrongStatus({status})")
+        remaining = self.registry.remaining_usd(invoice_id)
+        if usd_in > remaining:
+            raise DeskError(f"Overfill({usd_in}, {remaining})")
+
+        self._pre_trade(now, usd_in)
+        ref_out = self._usd_to_krw(usd_in)
+        floor = fxmath.guard_floor(ref_out, self._risk.limits.max_deviation_bps)
+        if krw_out < floor:
+            raise DeskError(f"MinOutBelowGuard({krw_out}, {floor})")
+        if krw_out > ref_out:
+            raise DeskError(f"AboveReference({krw_out}, {ref_out})")
+        if krw_out > self.krw:
+            raise DeskError("ERC20InsufficientBalance")
+
+        self._risk.record_trade(now, usd_in)
+        self.registry.record_fill(invoice_id, usd_in, krw_out, now)
+        payee = self.registry.payee_of(invoice_id)
+        self.krw -= krw_out
+        self.payouts[payee] = self.payouts.get(payee, 0) + krw_out
+        self._risk.remove_capital(usd_in)
+        self._post_trade()
+        return krw_out
+
     # ---------------------------------------------------------------- internals
 
     def _usd_to_krw(self, usd_amount: int) -> int:
