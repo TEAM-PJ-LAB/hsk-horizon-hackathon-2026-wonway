@@ -11,7 +11,8 @@
     "node": "hardhat node",
     "deploy:local": "hardhat run scripts/deploy.js --network localhost",
     "deploy:testnet": "hardhat run scripts/deploy.js --network hskTestnet",
-    "deploy:mainnet": "hardhat run scripts/deploy.js --network hskMainnet"
+    "deploy:mainnet": "hardhat run scripts/deploy.js --network hskMainnet",
+    "wallet:new": "node scripts/new-wallet.js"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-chai-matchers": "^2.0.8",
