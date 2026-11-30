@@ -3,77 +3,128 @@
 **Agent-to-agent KRW trade settlement with an AI FX desk, built on HSK Chain.**
 
 A Korean exporter's agent invoices an overseas buyer's agent. The buyer's agent pays in a USD
-stablecoin through HSP (HashKey Settlement Platform), and WonWay's FX agent converts the
-proceeds into KRW for the seller on HSKSwap, inside risk limits that are enforced on-chain.
+stablecoin through HSP (HashKey Settlement Platform). WonWay's FX agent delivers KRW to the
+seller within seconds, at the real exchange rate minus a small quoted spread, inside risk
+limits that are enforced on-chain.
 
 Built for the **HSK Chain Horizon Hackathon · Seoul**, entering both tracks:
 
 | Track | What WonWay does |
 | --- | --- |
-| AI Agent Trading | An FX desk agent that watches a KRW/USD pool against the real exchange rate, captures the spread when the pool drifts, and converts invoice proceeds in guarded slices. |
-| Agent Payments & A2A Settlement | A seller agent publishes payment terms, a buyer agent turns them into an HSP Payment Mandate, and every step of the settlement is recorded on-chain. |
+| AI Agent Trading | An FX desk agent watches a KRW/USD pool against the real exchange rate, captures the spread when the pool drifts, rebalances its inventory at a bounded cost, and can be steered in plain Korean or English. |
+| Agent Payments & A2A Settlement | A seller agent publishes payment terms, a buyer agent verifies them against the chain and turns them into an HSP Payment Mandate, and every step of the settlement is recorded on-chain. |
 
 > **About tKRW.** No regulated KRW stablecoin is live yet, so the demo uses `tKRW`, a
 > valueless test token. WonWay is token-agnostic: the KRW leg is one address in the
 > configuration and can point at a bank-issued KRW stablecoin once one exists.
+
+## Try it in one minute
+
+No chain, no keys, no network needed. The simulator follows the contracts rule for rule.
+
+```bash
+cd agent
+python -m wonway demo                      # prints a full settlement, a forged-terms rejection, spread capture and chat
+pip install fastapi uvicorn
+python -m wonway serve                     # dashboard at http://127.0.0.1:8000
+```
 
 ## How it works
 
 ```
  Seller agent                Buyer agent                 WonWay FX agent
      │  payment terms             │                            │
-     ├───────────────────────────►│                            │
-     │  registerInvoice           │  HSP Payment Mandate       │
+     ├───────────────────────────►│  verify terms against      │
+     │  registerInvoice           │  the on-chain record       │
      ├──────────► SettlementRegistry ◄── attestPayment ────────┤  (payment verified
-     │                            │  sign + gateway settle     │   through the HSP gateway)
+     │                            │  HSP Payment Mandate       │   through the HSP gateway)
      │                            ├──────────► HSP             │
-     │                                                         │  fillInvoice (sliced)
+     │                                                         │  fillInvoiceInternal / fillInvoice
      │◄──────────────── tKRW ────────────── FxDesk ◄───────────┤
-     │                                         │  swap         │  swap (spread capture)
-     │                                         └──► HSKSwap ◄──┘
+     │                                         │  swap         │  swap (spread capture, rebalancing)
+     │                                         └──► DEX pool ◄─┘
 ```
 
-- **`FxDesk`** holds the desk inventory. The agent is its operator and can trade only through
-  it. The contract enforces a fresh reference rate, a jump guard on rate updates, per-trade and
+**Contracts** (`contracts/`, Solidity 0.8.24)
+
+- `FxDesk` holds the desk inventory. The agent is its operator and can trade only through it.
+  The contract enforces a fresh reference rate, a jump guard on rate updates, per-trade and
   daily caps, a deviation guard (execution may not be worse than the reference rate by more
-  than a set number of basis points) and a drawdown breaker that pauses the desk. The operator
-  can never withdraw.
-- **`SettlementRegistry`** records each invoice from registration to payment to delivery, with
-  an optional gate on the official HSK Chain KYC SBT. One HSP payment can settle one invoice.
-- **The agent** computes the profit-maximising trade size in closed form, clamps it to the
-  limits, refuses trades without enough edge, and writes every decision and refusal to a journal.
+  than a set number of basis points) and a drawdown breaker that pauses the desk.
+  Inventory fills are bounded on both sides, so a compromised operator can neither short-change
+  a seller nor overpay one. The operator can never withdraw.
+- `SettlementRegistry` records each invoice from registration to payment to delivery, with an
+  optional gate on the official HSK Chain KYC SBT. One HSP payment can settle one invoice.
+- `ISwapAdapter` keeps the desk independent of any one DEX ABI. Adapters for a
+  constant-product pool and for a Uniswap-V3-style `SwapRouter02` (HSKSwap) are included.
 
-## Repository layout
+**Agent** (`agent/`, Python 3.11+, standard library only for the core)
 
-```
-contracts/   Solidity 0.8.24 + Hardhat: FxDesk, SettlementRegistry, test tokens, venue adapters
-agent/       Python agent: pricing math, risk engine, rate feed, simulator, agent loop
-```
+- **Spread capture.** Computes the profit-maximising trade size in closed form, clamps it to
+  the limits, and refuses trades without enough edge.
+- **Invoice conversion.** Pays the seller from desk inventory at the reference rate minus a
+  quoted spread (20 bps by default). When inventory runs short it falls back to the pool in
+  slices sized by bisection to stay inside the on-chain guard.
+- **Inventory rebalancing.** Restores the KRW/USD mix on the pool only when the cost is
+  acceptable, and never fights its own spread trades.
+- **Buyer-side verification.** The buyer agent recomputes the terms hash and compares payee,
+  amount and expiry with the on-chain record, so terms altered between quote and payment are
+  rejected before any money moves.
+- **Conversation.** Status, reasons, pause/resume, risk profile, trade size, check frequency,
+  minimum edge, desk spread and target inventory mix, in Korean or English. Chat can tighten the
+  agent but can never loosen a limit the contract enforces.
+- **Journal.** Every trade, fill, refusal and halt is recorded with its reason.
 
-## Status
+## Numbers from the simulator
 
-| Component | State |
-| --- | --- |
-| Contracts (`FxDesk`, `SettlementRegistry`, adapters, test tokens) | Done, 45 tests passing |
-| FX agent core (math, risk, rate feed, simulator, agent loop) | Done, 54 tests passing |
-| HSP payment flow (seller/buyer agents, mandate, gateway) | In progress |
-| Chat dashboard and API server | In progress |
-| HSK Chain testnet deployment | In progress |
+A 20,000 USD invoice against a pool of 1,000,000 USD / 1,400,000,000 KRW at 1,400 KRW per USD:
 
-## Quick start
+| Route | KRW delivered | Effective rate | Cost to the seller |
+| --- | --- | --- | --- |
+| Desk inventory (default) | 27,944,000 | 1,397.20 | 20 bps |
+| Pool only, 6 guarded slices | 27,751,236 | 1,387.56 | 89 bps |
+
+## Run on a chain
 
 ```bash
-# contracts
-cd contracts
-npm install
-npm test
-
-# agent (standard library only for the core)
-cd ../agent
-python -m pytest
+cp .env.example .env                 # put a fresh, project-only wallet key in DEPLOYER_PRIVATE_KEY
+cd contracts && npm install
+npm run deploy:testnet               # HSK Chain testnet (133); writes deployments/133.json
+cd ../agent && pip install "web3>=7,<8" fastapi uvicorn
+python -m wonway serve --mode chain  # reads WONWAY_RPC / WONWAY_DEPLOYMENT / keys from the environment
 ```
 
-Requires Node.js 18+ and Python 3.11+.
+`npm run deploy:mainnet` deploys the same stack to HSK Chain mainnet (177).
+Deploying and seeding the full stack uses about 6.7 million gas.
+
+## Tests
+
+```bash
+cd contracts && npm test             # 47 Hardhat tests
+cd agent && python -m pytest         # 110 tests; 4 more run against a local node:
+#   (cd contracts && npm run node) & (cd contracts && npm run deploy:local)
+#   WONWAY_LOCAL_RPC=http://127.0.0.1:8545 python -m pytest tests/test_onchain_local.py
+```
+
+## Status and known limits
+
+| Area | State |
+| --- | --- |
+| Contracts, agent, settlement flow, chat, dashboard, CLI | Done and tested |
+| On-chain execution (web3) | Verified end to end on a local node |
+| HSK Chain testnet deployment | Script ready; addresses will be listed in `deployments/133.json` |
+| Live HSP payment | Order creation follows the published guide. The signing leg needs the live tool schemas, which are readable only after HSP's IP allowlisting; until then the USD leg runs on a local stand-in for the gateway |
+| HSKSwap venue | `UniV3Adapter` is in place; the agent currently reads prices from the constant-product pool. A HSKSwap pool venue is the next step |
+
+Other limits worth knowing: the free reference-rate sources publish daily rates, not ticks; the
+settlement agent that attests HSP payments is a trusted role; and tKRW has no value.
+
+## Roadmap
+
+1. Live HSP QA payments, then HSK Chain mainnet deployment.
+2. HSKSwap pool as the default venue, with a KRW stablecoin once one is issued.
+3. On-chain verification of HSP payment receipts in place of the trusted attester.
+4. Multi-corridor support (KRW/HKD, KRW/USD) and exporter-side accounting exports.
 
 ## Team
 
