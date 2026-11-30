@@ -27,3 +27,6 @@ agent/data/
 .DS_Store
 .idea/
 .vscode/
+
+# local development deployments
+deployments/31337.json
