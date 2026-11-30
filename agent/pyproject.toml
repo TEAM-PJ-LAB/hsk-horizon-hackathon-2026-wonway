@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wonway"
+version = "0.1.0"
+description = "Agent-to-agent KRW trade settlement and an AI FX desk on HSK Chain"
+readme = "../README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = []
+
+[project.optional-dependencies]
+# On-chain execution (HSK Chain testnet / mainnet, local Hardhat node)
+chain = ["web3>=7,<8"]
+# Dashboard and API server
+server = ["fastapi>=0.115", "uvicorn>=0.30"]
+# Live HSP Agentic Payment (MCP) client
+hsp = ["mcp>=1.2"]
+dev = ["pytest>=8"]
+
+[project.scripts]
+wonway = "wonway.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["wonway*"]
+
+[tool.setuptools.package-data]
+wonway = ["static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
