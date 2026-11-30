@@ -26,7 +26,8 @@ function main() {
   const wallet = Wallet.createRandom();
   const line = `${KEY}=${wallet.privateKey}`;
   const next = match ? text.replace(new RegExp(`^${KEY}=.*$`, "m"), line) : `${line}\n${text}`;
-  fs.writeFileSync(envPath, next, { mode: 0o600 });
+  fs.writeFileSync(envPath, next);
+  fs.chmodSync(envPath, 0o600); // readable by the owner only
   console.log("New deployer wallet created. The private key was saved to .env (never share or commit that file).");
   console.log(`Address: ${wallet.address}`);
   console.log("Next: request testnet HSK for this address from the HSK Chain testnet faucet, then run `npm run deploy:testnet`.");
