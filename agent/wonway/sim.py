@@ -128,6 +128,9 @@ class SimRegistry:
     def payee_of(self, invoice_id: str) -> str:
         return self._get(invoice_id).payee
 
+    def get(self, invoice_id: str) -> SimInvoice | None:
+        return self.invoices.get(invoice_id)
+
     def _get(self, invoice_id: str) -> SimInvoice:
         inv = self.invoices.get(invoice_id)
         if inv is None:
