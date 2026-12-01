@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const hre = require("hardhat");
 const { Etherscan } = require("@nomicfoundation/hardhat-verify/etherscan");
-const { constructorArgs, SOURCES } = require("./params");
+const { constructorArgs, SOURCES, VENUE_SOURCES } = require("./params");
 const { compactInput } = require("./compact-sources");
 
 const TOO_LARGE = /413|Request Entity Too Large|Unexpected token '<'/i;
@@ -39,9 +39,10 @@ async function main() {
   const deployment = JSON.parse(fs.readFileSync(file, "utf8"));
   const args = constructorArgs(deployment);
 
-  console.log(`Network ${hre.network.name} (chain ${chainId}): verifying ${Object.keys(SOURCES).length} contracts`);
+  const sources = Object.entries({ ...SOURCES, ...VENUE_SOURCES }).filter(([name]) => deployment.contracts[name]);
+  console.log(`Network ${hre.network.name} (chain ${chainId}): verifying ${sources.length} contracts`);
   const failed = [];
-  for (const [name, contract] of Object.entries(SOURCES)) {
+  for (const [name, contract] of sources) {
     const address = deployment.contracts[name];
     try {
       await hre.run("verify:verify", { address, contract, constructorArguments: args[name] });

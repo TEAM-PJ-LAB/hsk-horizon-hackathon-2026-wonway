@@ -30,6 +30,11 @@ const SOURCES = {
   FxDesk: "contracts/FxDesk.sol:FxDesk",
 };
 
+// Contracts added by scripts/hskswap.js when the venue moves to HSKSwap.
+const VENUE_SOURCES = {
+  UniV3Adapter: "contracts/adapters/UniV3Adapter.sol:UniV3Adapter",
+};
+
 const tokenArgs = (key, owner) => {
   const t = TOKENS[key];
   return [t.name, t.symbol, t.decimals, t.initialSupply, owner];
@@ -38,7 +43,9 @@ const tokenArgs = (key, owner) => {
 // Every contract's constructor arguments, given the fields of a deployments/<chainId>.json file.
 function constructorArgs(d) {
   const c = d.contracts;
+  const venue = d.hskswap ? { UniV3Adapter: [d.hskswap.router, d.hskswap.fee] } : {};
   return {
+    ...venue,
     tUSD: tokenArgs("tUSD", d.deployer),
     tKRW: tokenArgs("tKRW", d.deployer),
     DemoPool: [c.tUSD, c.tKRW, d.deployer],
@@ -49,4 +56,4 @@ function constructorArgs(d) {
   };
 }
 
-module.exports = { usd, krw, TOKENS, DESK_LIMITS, SOURCES, tokenArgs, constructorArgs };
+module.exports = { usd, krw, TOKENS, DESK_LIMITS, SOURCES, VENUE_SOURCES, tokenArgs, constructorArgs };

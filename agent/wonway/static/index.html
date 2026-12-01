@@ -144,7 +144,7 @@ async function refresh() {
   ].map(([k, v]) => `<tr><td class="muted">${k}</td><td style="text-align:right">${v}</td></tr>`).join("");
   $("receipts").innerHTML = s.receipts.map((r) => `<tr><td>${esc(r.invoice_no)}</td><td><span class="kind ${r.status === "settled" ? "trade" : "refuse"}">${esc(r.status)}</span></td><td>${fmt(r.usd_amount, 0)}</td><td>${fmt(r.krw_delivered, 0)}</td><td>${r.effective_rate || "-"}</td><td>${r.cost_bps} bps</td><td>${r.elapsed_s}s</td>${c ? `<td class="txs">${(r.txs || []).map((t) => link(ex, "tx", t.hash, STEP[t.fn] || t.fn)).join("") || "-"}</td>` : ""}</tr>`).join("") || `<tr><td colspan="8" class="muted">No invoices yet</td></tr>`;
   if (c) {
-    $("chainTitle").textContent = `On-chain activity · ${NETWORKS[c.chain_id] || "chain " + c.chain_id} · ${c.tx_count} transactions this session`;
+    $("chainTitle").textContent = `On-chain activity · ${NETWORKS[c.chain_id] || "chain " + c.chain_id} · venue: ${c.venue || "-"} · ${c.tx_count} transactions this session`;
     $("contracts").innerHTML = Object.entries(c.contracts).map(([k, a]) => `<tr><td class="muted">${esc(k)}</td><td class="mono">${link(ex, "address", a, a)}</td></tr>`).join("");
     $("txs").innerHTML = c.txs.map((t) => `<tr><td class="muted">${new Date(t.t * 1000).toLocaleTimeString()}</td><td>${esc(t.fn)}</td><td>${link(ex, "block", t.block, t.block)}</td><td>${fmt(t.gas_used, 0)}</td><td class="mono">${link(ex, "tx", t.hash, short(t.hash))}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No transactions yet. The agent sends one when it posts a rate, trades or settles an invoice.</td></tr>`;
   }

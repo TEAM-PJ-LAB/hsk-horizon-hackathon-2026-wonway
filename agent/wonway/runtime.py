@@ -110,9 +110,11 @@ class Runtime:
 
     def _chain_view(self) -> dict[str, Any]:
         contracts = dict(self.deployment.get("contracts", {}))
+        hskswap = self.deployment.get("hskswap") or {}
         return {
             "chain_id": self.deployment.get("chainId"),
             "explorer": self.explorer,
+            "venue": f"HSKSwap V3 pool, fee {hskswap['fee'] / 10_000:g}%" if hskswap else "Demo pool (constant product)",
             "contracts": contracts,
             "tx_count": len(self.tx_log),
             "txs": list(reversed(self.tx_log[-TX_HISTORY:])),

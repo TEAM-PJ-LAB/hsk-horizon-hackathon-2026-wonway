@@ -43,6 +43,21 @@ def cpmm_out(amount_in: int, reserve_in: int, reserve_out: int, fee_bps: int = 3
     return in_with_fee * reserve_out // (reserve_in * BPS + in_with_fee)
 
 
+Q96 = 2**96
+
+
+def v3_virtual_reserves(sqrt_price_x96: int, liquidity: int) -> tuple[int, int]:
+    """Virtual reserves (token0, token1) of a Uniswap V3 pool at its current price.
+
+    Inside the active liquidity range a V3 pool trades exactly like a constant-product pool
+    with these reserves (x * y = L^2, sqrt(y / x) = sqrtPrice), so the agent's constant-product
+    sizing applies to HSKSwap unchanged as long as a trade stays inside the range.
+    """
+    if sqrt_price_x96 <= 0:
+        raise ValueError("pool is not initialized")
+    return liquidity * Q96 // sqrt_price_x96, liquidity * sqrt_price_x96 // Q96
+
+
 def pool_rate_e18(reserve_usd: int, reserve_krw: int, usd_decimals: int, krw_decimals: int) -> int:
     """Pool mid price as KRW per USD (1e18 fixed point)."""
     if reserve_usd <= 0:

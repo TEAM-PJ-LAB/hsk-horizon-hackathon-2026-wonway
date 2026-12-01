@@ -114,6 +114,7 @@ cd contracts && npm install
 npm run deploy:testnet               # HSK Chain testnet (133); writes deployments/133.json
 npm run rate:testnet                 # owner sets the desk to today's USD/KRW (or RATE=1330.89 npm run rate:testnet)
 npm run verify:testnet               # publish the Solidity sources on the explorer (see note below)
+npm run hskswap:testnet              # move the desk's venue to an HSKSwap pool (see below)
 cd ../agent && pip install -e ".[chain,server]"
 python -m wonway serve --mode chain  # dashboard at http://127.0.0.1:8000
 ```
@@ -128,6 +129,17 @@ imports are 161 KB, so `verify` retries FxDesk with the comments stripped from t
 only; the explorer then shows it as a partial match (same code, different metadata hash). The
 project's own Solidity files are published verbatim.
 
+**HSKSwap venue.** `npm run hskswap:testnet` creates a tKRW/tUSD pool on HSKSwap (a Uniswap V3
+fork, fee tier 0.05%), seeds one liquidity position (100,000 tUSD and the matching tKRW, ±20%
+around the start price), deploys a `UniV3Adapter` for HSKSwap's `SwapRouter02` and points FxDesk
+at it with `setAdapter`. The agent then reads the pool price from `slot0` and `liquidity` (inside
+the active range a V3 pool trades like a constant-product pool with virtual reserves, so the
+same sizing logic applies) and takes exact quotes from HSKSwap's `QuoterV2`. FxDesk's limits are
+unchanged: every router call carries a minimum output at or above the desk's guard. Before using
+them, the script checks that the router and the quoter report the same factory and that the fee
+tier exists; it is safe to run again. `npm run hskswap:local` does the same on a local node
+against the official Uniswap V3 contracts.
+
 The agent may move the on-chain reference rate by at most 5% per update. `npm run rate:testnet`
 is the owner's override for a larger move (it calls `FxDesk.forceSetRate`).
 
@@ -138,10 +150,12 @@ Gas: deploying and seeding the full stack uses about 6.7 million gas (0.0065 HSK
 ## Tests
 
 ```bash
-cd contracts && npm test             # 50 Hardhat tests
-cd agent && python -m pytest         # 116 tests; 6 more run against a local node:
+cd contracts && npm test             # 59 Hardhat tests (9 run scripts/hskswap.js against Uniswap V3)
+cd agent && python -m pytest         # 118 tests; 11 more run against a local node:
 #   (cd contracts && npm run node) & (cd contracts && npm run deploy:local)
-#   WONWAY_LOCAL_RPC=http://127.0.0.1:8545 python -m pytest tests/test_onchain_local.py
+#   WONWAY_LOCAL_RPC=http://127.0.0.1:8545 python -m pytest tests/test_onchain_local.py          # 6, demo pool
+#   (cd contracts && npm run hskswap:local)
+#   WONWAY_LOCAL_RPC=http://127.0.0.1:8545 python -m pytest tests/test_onchain_local_hskswap.py  # 5, HSKSwap V3
 ```
 
 ## Status and known limits

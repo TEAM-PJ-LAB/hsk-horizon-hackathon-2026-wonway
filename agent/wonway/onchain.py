@@ -19,6 +19,7 @@ from web3 import Web3
 from web3.exceptions import ContractCustomError, ContractLogicError
 from web3.logs import DISCARD
 
+from .fxmath import cpmm_out, v3_virtual_reserves
 from .ports import Balances, DeskError, PoolState, TokenSpec, VenueError
 from .risk import RiskLimits
 
@@ -27,6 +28,8 @@ ABI_DIR = Path(__file__).parent / "abi"
 EXPLORERS = {133: "https://testnet-explorer.hskchain.net", 177: "https://hsk.blockscout.com"}
 STATUS_NAMES = ("none", "open", "paid", "settled", "cancelled")
 VENUE_ERRORS = {"InsufficientOutput", "InsufficientLiquidity"}
+# Uniswap V3 / HSKSwap periphery reverts with strings, not custom errors.
+VENUE_REVERT_STRINGS = ("Too little received",)
 
 
 def load_abi(name: str) -> list[dict[str, Any]]:
@@ -95,7 +98,8 @@ class Chain:
             )
         except (ContractCustomError, ContractLogicError) as exc:
             reason = self.describe_revert(exc)
-            error = VenueError if reason.split("(")[0] in VENUE_ERRORS else DeskError
+            venue_side = reason.split("(")[0] in VENUE_ERRORS or any(m in reason for m in VENUE_REVERT_STRINGS)
+            error = VenueError if venue_side else DeskError
             raise error(reason) from exc
         tx["gas"] = tx["gas"] * 12 // 10  # headroom over the estimate
         signed = self.account.sign_transaction(tx)
@@ -129,6 +133,43 @@ class OnchainVenue:
     def quote(self, usd_to_krw: bool, amount_in: int) -> int:
         token_in = self._usd if usd_to_krw else self._krw
         return self._pool.functions.getAmountOut(token_in, amount_in).call()
+
+
+class OnchainV3Venue:
+    """An HSKSwap (Uniswap V3) pool as a Venue.
+
+    `state()` reports the pool's virtual reserves at the current price, so the agent's pool rate
+    and constant-product sizing work unchanged inside the active range. `quote()` asks QuoterV2
+    for the exact output, ticks and fees included.
+    """
+
+    def __init__(self, chain: Chain, pool_address: str, usd_address: str, quoter_address: str | None = None) -> None:
+        self._pool = chain.contract(pool_address, "UniswapV3Pool")
+        self._quoter = chain.contract(quoter_address, "QuoterV2") if quoter_address else None
+        self._usd = Web3.to_checksum_address(usd_address)
+        token0, token1 = self._pool.functions.token0().call(), self._pool.functions.token1().call()
+        if self._usd not in (token0, token1):
+            raise DeskError(f"pool {pool_address} does not trade {usd_address}")
+        self._usd_is_token0 = token0 == self._usd
+        self._krw = token1 if self._usd_is_token0 else token0
+        self.fee = self._pool.functions.fee().call()  # hundredths of a bip: 500 = 0.05%
+        self._fee_bps = self.fee // 100
+        self.address = self._pool.address
+
+    def state(self) -> PoolState:
+        sqrt_price_x96 = self._pool.functions.slot0().call()[0]
+        x0, y1 = v3_virtual_reserves(sqrt_price_x96, self._pool.functions.liquidity().call())
+        reserve_usd, reserve_krw = (x0, y1) if self._usd_is_token0 else (y1, x0)
+        return PoolState(reserve_usd, reserve_krw, self._fee_bps)
+
+    def quote(self, usd_to_krw: bool, amount_in: int) -> int:
+        token_in, token_out = (self._usd, self._krw) if usd_to_krw else (self._krw, self._usd)
+        if self._quoter is None:
+            s = self.state()
+            reserve_in, reserve_out = (s.reserve_usd, s.reserve_krw) if usd_to_krw else (s.reserve_krw, s.reserve_usd)
+            return cpmm_out(amount_in, reserve_in, reserve_out, s.fee_bps)
+        params = (token_in, token_out, amount_in, self.fee, 0)
+        return self._quoter.functions.quoteExactInputSingle(params).call()[0]
 
 
 @dataclass(frozen=True)
@@ -245,7 +286,7 @@ class OnchainDesk:
 @dataclass
 class Onchain:
     chain: Chain
-    venue: OnchainVenue
+    venue: OnchainVenue | OnchainV3Venue
     registry: OnchainRegistry
     desk: OnchainDesk
     deployment: dict[str, Any]
@@ -265,9 +306,13 @@ def connect(rpc_url: str, deployment_file: str | Path, operator_key: str, seller
     operator = Chain(w3, operator_key, abis, tx_log)
     seller = Chain(w3, seller_key, abis, tx_log) if seller_key else operator
     contracts = deployment["contracts"]
+    if deployment.get("venue") == "hskswap":
+        venue = OnchainV3Venue(operator, contracts["HSKSwapPool"], contracts["tUSD"], deployment["hskswap"].get("quoter"))
+    else:
+        venue = OnchainVenue(operator, contracts["DemoPool"], contracts["tUSD"])
     return Onchain(
         chain=operator,
-        venue=OnchainVenue(operator, contracts["DemoPool"], contracts["tUSD"]),
+        venue=venue,
         registry=OnchainRegistry(seller, operator, contracts["SettlementRegistry"]),
         desk=OnchainDesk(operator, contracts["FxDesk"]),
         deployment=deployment,

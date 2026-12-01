@@ -7,6 +7,7 @@ Skipped unless WONWAY_LOCAL_RPC points at a node where contracts/scripts/deploy.
     cd agent && WONWAY_LOCAL_RPC=http://127.0.0.1:8545 python -m pytest tests/test_onchain_local.py
 """
 
+import json
 import os
 import time
 from pathlib import Path
@@ -15,7 +16,6 @@ import pytest
 
 pytest.importorskip("web3")
 RPC = os.environ.get("WONWAY_LOCAL_RPC")
-pytestmark = pytest.mark.skipif(not RPC, reason="WONWAY_LOCAL_RPC is not set")
 
 from wonway.agent import FxAgent  # noqa: E402
 from wonway.ports import DeskError, VenueError  # noqa: E402
@@ -25,6 +25,13 @@ from wonway.settlement import BuyerAgent, BuyerPolicy, MockHsp, SellerAgent, Set
 USD = 10**6
 KRW = 10**18
 DEPLOYMENT = Path(__file__).resolve().parents[2] / "deployments" / "31337.json"
+VENUE = json.loads(DEPLOYMENT.read_text()).get("venue") if DEPLOYMENT.exists() else None
+pytestmark = [
+    pytest.mark.skipif(not RPC, reason="WONWAY_LOCAL_RPC is not set"),
+    # These numbers assume deploy.js's demo pool; scripts/hskswap.js moves the venue
+    # (tests/test_onchain_local_hskswap.py covers that state).
+    pytest.mark.skipif(VENUE not in (None, "demo-pool"), reason="local deployment trades on HSKSwap"),
+]
 # Hardhat's built-in development accounts (public test keys, local node only).
 OWNER_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
 SELLER_KEY = "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d"

@@ -99,3 +99,29 @@ def test_twap_slices():
     assert max(slices) - min(slices) <= 1
     with pytest.raises(ValueError):
         fxmath.twap_slices(10, 0)
+
+
+def _v3_exact_in_token0(sqrt_price_x96: int, liquidity: int, amount_in: int) -> int:
+    """Uniswap V3 SwapMath inside one range, no fee: token0 in, token1 out (rounded down)."""
+    q96 = fxmath.Q96
+    next_sqrt = (liquidity * q96 * sqrt_price_x96 + liquidity * q96 + amount_in * sqrt_price_x96 - 1) // (
+        liquidity * q96 + amount_in * sqrt_price_x96
+    )  # rounded up, as getNextSqrtPriceFromAmount0RoundingUp
+    return liquidity * (sqrt_price_x96 - next_sqrt) // q96
+
+
+def test_v3_virtual_reserves_trade_like_the_v3_pool():
+    # A tKRW(token0)/tUSD(token1) pool at 1,400 KRW per USD with real HSKSwap-sized liquidity.
+    sqrt_price_x96 = 2117461710800167449905  # isqrt((1e6 << 192) // (1400 * 1e18))
+    liquidity = 37_000_000_000_000_000_000  # about 1M USD of virtual depth
+    x0, y1 = fxmath.v3_virtual_reserves(sqrt_price_x96, liquidity)
+    rate = fxmath.pool_rate_e18(y1, x0, 6, 18) / 1e18
+    assert rate == pytest.approx(1400, rel=1e-9)
+    for krw_in in (10**18, 1_000_000 * 10**18, 50_000_000 * 10**18):
+        exact = _v3_exact_in_token0(sqrt_price_x96, liquidity, krw_in)
+        assert fxmath.cpmm_out(krw_in, x0, y1, fee_bps=0) == pytest.approx(exact, abs=2)
+
+
+def test_v3_virtual_reserves_reject_an_uninitialized_pool():
+    with pytest.raises(ValueError):
+        fxmath.v3_virtual_reserves(0, 10**18)
