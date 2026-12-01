@@ -1,5 +1,7 @@
 **Demo video (46 s, live on HSK Chain testnet):** https://youtu.be/DcpSUCbOWSQ
 
+WonWay is also entered in Agent Payments & A2A Settlement as [WonWay A2A Settlement](https://dorahacks.io/build/52848). Same codebase; that page covers the agent-to-agent settlement side.
+
 ## The problem
 Korean exporters are paid in US dollars but need won. Settling a cross-border invoice still takes days and several banks. Korea is preparing won stablecoins and companies are starting to run AI agents. WonWay is the settlement rail for that moment.
 

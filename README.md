@@ -9,7 +9,7 @@ limits that are enforced on-chain.
 
 **Demo video (46 s, live on HSK Chain testnet):** https://youtu.be/DcpSUCbOWSQ
 
-Built for the **HSK Chain Horizon Hackathon · Seoul**, entering both tracks:
+Built for the **HSK Chain Horizon Hackathon · Seoul**, entering both tracks ([WonWay](https://dorahacks.io/build/52837) in AI Agent Trading, [WonWay A2A Settlement](https://dorahacks.io/build/52848) in Agent Payments & A2A Settlement):
 
 | Track | What WonWay does |
 | --- | --- |

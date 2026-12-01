@@ -35,6 +35,7 @@ chain. In chain mode every transaction the agent sends is listed with an explore
 
 **Links:**
 - Repository: https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway
+- DoraHacks builds: https://dorahacks.io/build/52837 (AI Agent Trading), https://dorahacks.io/build/52848 (Agent Payments & A2A Settlement)
 - Demo video: https://youtu.be/DcpSUCbOWSQ (46 s, live testnet run)
 - Deployment (HSK Chain testnet, chain id 133):
   - FxDesk: https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15
