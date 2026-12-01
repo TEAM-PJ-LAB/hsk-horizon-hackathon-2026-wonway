@@ -1,0 +1,20 @@
+{
+  "chainId": 133,
+  "network": "hskTestnet",
+  "deployedAt": "2026-12-01T12:29:16.673Z",
+  "deployer": "0xB95eeA721204118b34266B8822bB4cFa3f2eF76D",
+  "operator": "0xB95eeA721204118b34266B8822bB4cFa3f2eF76D",
+  "attester": "0xB95eeA721204118b34266B8822bB4cFa3f2eF76D",
+  "seller": "0xB95eeA721204118b34266B8822bB4cFa3f2eF76D",
+  "initialRate": "1400",
+  "venue": "demo-pool",
+  "gasSpentNative": "0.006458664896070119",
+  "contracts": {
+    "tUSD": "0xf475bA94aEfA5d56aF0cdFB5217305A12848C56F",
+    "tKRW": "0x7796c96A0f15e0B98846ae43aB56f1Fd6376cce0",
+    "DemoPool": "0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C",
+    "DemoPoolAdapter": "0xB2C89a3D7C7ac85c14C919c943ddB8068cFadab7",
+    "SettlementRegistry": "0x66b36850daB1149bEFE40216c025826037706379",
+    "FxDesk": "0x547457E7EFB89e0cD29A52a69e26526bC55EAC15"
+  }
+}
