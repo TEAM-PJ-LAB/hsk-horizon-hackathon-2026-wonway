@@ -18,6 +18,24 @@ Built for the **HSK Chain Horizon Hackathon · Seoul**, entering both tracks:
 > valueless test token. WonWay is token-agnostic: the KRW leg is one address in the
 > configuration and can point at a bank-issued KRW stablecoin once one exists.
 
+## Live on HSK Chain testnet
+
+Deployed on 2026-12-01 to HSK Chain testnet (chain id 133). Deploying and seeding the stack cost
+0.0065 test HSK. Addresses are in [`deployments/133.json`](deployments/133.json).
+
+| Contract | Address (Blockscout) |
+| --- | --- |
+| tUSD | [`0xf475bA94aEfA5d56aF0cdFB5217305A12848C56F`](https://testnet-explorer.hskchain.net/address/0xf475bA94aEfA5d56aF0cdFB5217305A12848C56F) |
+| tKRW | [`0x7796c96A0f15e0B98846ae43aB56f1Fd6376cce0`](https://testnet-explorer.hskchain.net/address/0x7796c96A0f15e0B98846ae43aB56f1Fd6376cce0) |
+| DemoPool | [`0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C`](https://testnet-explorer.hskchain.net/address/0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C) |
+| DemoPoolAdapter | [`0xB2C89a3D7C7ac85c14C919c943ddB8068cFadab7`](https://testnet-explorer.hskchain.net/address/0xB2C89a3D7C7ac85c14C919c943ddB8068cFadab7) |
+| SettlementRegistry | [`0x66b36850daB1149bEFE40216c025826037706379`](https://testnet-explorer.hskchain.net/address/0x66b36850daB1149bEFE40216c025826037706379) |
+| FxDesk | [`0x547457E7EFB89e0cD29A52a69e26526bC55EAC15`](https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15) |
+
+The demo pool was seeded at 1,400 KRW per USD while the market rate was about 1,331
+(Frankfurter, 2026-11-30), so the agent's first run on testnet trades the pool toward the real
+rate. Every transaction it sends is listed in the dashboard with an explorer link.
+
 ## Try it in one minute
 
 No chain, no keys, no network needed. The simulator follows the contracts rule for rule.
@@ -87,21 +105,31 @@ A 20,000 USD invoice against a pool of 1,000,000 USD / 1,400,000,000 KRW at 1,40
 ## Run on a chain
 
 ```bash
-cp .env.example .env                 # put a fresh, project-only wallet key in DEPLOYER_PRIVATE_KEY
+cp .env.example .env                 # or: cd contracts && npm run wallet:new (fresh project-only key)
 cd contracts && npm install
 npm run deploy:testnet               # HSK Chain testnet (133); writes deployments/133.json
-cd ../agent && pip install "web3>=7,<8" fastapi uvicorn
-python -m wonway serve --mode chain  # reads WONWAY_RPC / WONWAY_DEPLOYMENT / keys from the environment
+npm run rate:testnet                 # owner sets the desk to today's USD/KRW (or RATE=1330.89 npm run rate:testnet)
+cd ../agent && pip install -e ".[chain,server]"
+python -m wonway serve --mode chain  # dashboard at http://127.0.0.1:8000
 ```
 
+The agent reads keys from the repository's `.env` (the environment wins) and finds
+`deployments/133.json` from the repository root, so it can be started from `agent/` or the root.
+In chain mode the dashboard lists every transaction the agent sends, with a link to the
+explorer, and each invoice row links to its register, attest and fill transactions.
+
+The agent may move the on-chain reference rate by at most 5% per update. `npm run rate:testnet`
+is the owner's override for a larger move (it calls `FxDesk.forceSetRate`).
+
+Gas: deploying and seeding the full stack uses about 6.7 million gas (0.0065 HSK on testnet at
+1 gwei). Get test HSK from the [faucet](https://faucet.hsk.xyz/faucet).
 `npm run deploy:mainnet` deploys the same stack to HSK Chain mainnet (177).
-Deploying and seeding the full stack uses about 6.7 million gas.
 
 ## Tests
 
 ```bash
 cd contracts && npm test             # 47 Hardhat tests
-cd agent && python -m pytest         # 110 tests; 4 more run against a local node:
+cd agent && python -m pytest         # 116 tests; 6 more run against a local node:
 #   (cd contracts && npm run node) & (cd contracts && npm run deploy:local)
 #   WONWAY_LOCAL_RPC=http://127.0.0.1:8545 python -m pytest tests/test_onchain_local.py
 ```
@@ -111,8 +139,8 @@ cd agent && python -m pytest         # 110 tests; 4 more run against a local nod
 | Area | State |
 | --- | --- |
 | Contracts, agent, settlement flow, chat, dashboard, CLI | Done and tested |
-| On-chain execution (web3) | Verified end to end on a local node |
-| HSK Chain testnet deployment | Script ready; addresses will be listed in `deployments/133.json` |
+| On-chain execution (web3) | Verified end to end on a local node (6 tests) |
+| HSK Chain testnet deployment | Live since 2026-12-01; addresses above and in `deployments/133.json` |
 | Live HSP payment | Order creation follows the published guide. The signing leg needs the live tool schemas, which are readable only after HSP's IP allowlisting; until then the USD leg runs on a local stand-in for the gateway |
 | HSKSwap venue | `UniV3Adapter` is in place; the agent currently reads prices from the constant-product pool. A HSKSwap pool venue is the next step |
 

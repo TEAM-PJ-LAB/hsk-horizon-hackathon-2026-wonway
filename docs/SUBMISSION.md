@@ -29,12 +29,17 @@ WonWay is the rail for the moment both sides run AI agents.
 No regulated KRW stablecoin is live yet, so the demo uses a valueless test token (tKRW).
 The KRW leg is one address in the configuration.
 
-**What is built:** 6 contracts, a Python agent, a dashboard and a CLI; 47 Hardhat tests and
-110 Python tests, plus a full settlement verified on a local chain.
+**What is built:** 6 contracts deployed on HSK Chain testnet, a Python agent, a dashboard and a
+CLI; 47 Hardhat tests and 116 Python tests, plus 6 tests that run a full settlement on a local
+chain. In chain mode every transaction the agent sends is listed with an explorer link.
 
 **Links:**
 - Repository: https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway
 - Demo video: (add link)
-- Deployment: (add HSK Chain explorer links after `npm run deploy:testnet`)
+- Deployment (HSK Chain testnet, chain id 133):
+  - FxDesk: https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15
+  - SettlementRegistry: https://testnet-explorer.hskchain.net/address/0x66b36850daB1149bEFE40216c025826037706379
+  - DemoPool: https://testnet-explorer.hskchain.net/address/0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C
+  - All addresses: https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway/blob/main/deployments/133.json
 
 **Team:** Team PJ. Bugeon Park (engineering), Woojin Jeong (product and pitch).
