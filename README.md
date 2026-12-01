@@ -109,7 +109,7 @@ cp .env.example .env                 # or: cd contracts && npm run wallet:new (f
 cd contracts && npm install
 npm run deploy:testnet               # HSK Chain testnet (133); writes deployments/133.json
 npm run rate:testnet                 # owner sets the desk to today's USD/KRW (or RATE=1330.89 npm run rate:testnet)
-npm run verify:testnet               # publish the Solidity sources on the explorer
+npm run verify:testnet               # publish the Solidity sources on the explorer (see note below)
 cd ../agent && pip install -e ".[chain,server]"
 python -m wonway serve --mode chain  # dashboard at http://127.0.0.1:8000
 ```
@@ -118,6 +118,11 @@ The agent reads keys from the repository's `.env` (the environment wins) and fin
 `deployments/133.json` from the repository root, so it can be started from `agent/` or the root.
 In chain mode the dashboard lists every transaction the agent sends, with a link to the
 explorer, and each invoice row links to its register, attest and fill transactions.
+
+The testnet explorer rejects requests over about 100 KB. FxDesk's sources with their OpenZeppelin
+imports are 161 KB, so `verify` retries FxDesk with the comments stripped from the library files
+only; the explorer then shows it as a partial match (same code, different metadata hash). The
+project's own Solidity files are published verbatim.
 
 The agent may move the on-chain reference rate by at most 5% per update. `npm run rate:testnet`
 is the owner's override for a larger move (it calls `FxDesk.forceSetRate`).
@@ -129,7 +134,7 @@ Gas: deploying and seeding the full stack uses about 6.7 million gas (0.0065 HSK
 ## Tests
 
 ```bash
-cd contracts && npm test             # 48 Hardhat tests
+cd contracts && npm test             # 50 Hardhat tests
 cd agent && python -m pytest         # 116 tests; 6 more run against a local node:
 #   (cd contracts && npm run node) & (cd contracts && npm run deploy:local)
 #   WONWAY_LOCAL_RPC=http://127.0.0.1:8545 python -m pytest tests/test_onchain_local.py
