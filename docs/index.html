@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WonWay · Agent-to-agent KRW settlement on HSK Chain</title>
+<meta name="description" content="Two companies' AI agents settle a cross-border invoice in seconds: USD in through HSP, KRW out from an AI FX desk whose risk limits live on HSK Chain.">
+<meta property="og:title" content="WonWay · Agent-to-agent KRW settlement on HSK Chain">
+<meta property="og:description" content="USD in through HSP, KRW out from an AI FX desk whose risk limits live on HSK Chain. Live on HSK Chain testnet, trading on HSKSwap.">
+<meta property="og:image" content="assets/wonway-logo.png">
+<link rel="icon" href="assets/wonway-logo.png">
+<style>
+:root{--bg:#0a0f1a;--panel:#111827;--line:#1f2a3c;--ink:#e8edf5;--muted:#8b98ad;--accent:#34d399;--accent2:#60a5fa;--warn:#fbbf24}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+a{color:var(--accent2);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+nav{position:sticky;top:0;z-index:5;background:rgba(10,15,26,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:24px;height:60px}
+nav .brand{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:700;font-size:18px}
+nav .brand img{width:30px;height:30px;border-radius:7px}
+nav .links{margin-left:auto;display:flex;gap:20px;font-size:14px}
+nav .links a{color:var(--muted)}
+nav .links a:hover{color:var(--ink);text-decoration:none}
+header{padding:84px 0 56px}
+.tag{display:inline-block;font-size:13px;color:var(--accent);border:1px solid rgba(52,211,153,.35);border-radius:999px;padding:4px 12px;margin-bottom:20px}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.12;margin:0 0 20px;letter-spacing:-.02em;max-width:860px}
+h1 em{font-style:normal;color:var(--accent)}
+.lead{font-size:19px;color:#c3cddd;max-width:760px;margin:0 0 32px}
+.btns{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-block;padding:11px 20px;border-radius:10px;font-weight:600;font-size:15px;border:1px solid var(--line);color:var(--ink);background:var(--panel)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#04241a}
+.btn:hover{text-decoration:none;filter:brightness(1.08)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:56px 0 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.stat b{display:block;font-size:28px;letter-spacing:-.01em}
+.stat span{color:var(--muted);font-size:13.5px}
+section{padding:64px 0;border-top:1px solid var(--line)}
+h2{font-size:30px;margin:0 0 10px;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:0 0 32px;max-width:760px}
+.video{position:relative;padding-top:56.25%;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#000}
+.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card .n{font-size:12px;font-weight:700;color:var(--accent);letter-spacing:.08em;text-transform:uppercase}
+.card h3{margin:6px 0 8px;font-size:19px}
+.card p{margin:0;color:#c3cddd;font-size:15px}
+.flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:28px 0 0;font-size:14px;color:var(--muted)}
+.flow span{background:#0f1726;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--ink)}
+.limits{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.limit{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.limit b{display:block;font-size:20px;color:var(--accent)}
+.limit span{color:var(--muted);font-size:14px}
+.note{margin-top:18px;color:#c3cddd}
+table{width:100%;border-collapse:collapse;font-size:14.5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+th,td{text-align:left;padding:11px 14px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600;font-size:13px;background:#0f1726}
+tr:last-child td{border-bottom:0}
+td.num{font-variant-numeric:tabular-nums}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px}
+.pos{color:var(--accent);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+ul.plain{margin:0;padding-left:20px;color:#c3cddd}
+ul.plain li{margin:6px 0}
+ol.road{margin:0;padding-left:22px;color:#c3cddd}
+ol.road li{margin:8px 0}
+.status li b{color:var(--warn)}
+footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--muted);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+@media (max-width:860px){.stats,.grid3,.limits{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}nav .links{display:none}}
+@media (max-width:520px){.stats,.grid3,.limits{grid-template-columns:1fr}header{padding:56px 0 40px}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="#"><img src="assets/wonway-logo.png" alt="">WonWay</a>
+  <div class="links">
+    <a href="#how">How it works</a><a href="#limits">Risk limits</a><a href="#live">Live on testnet</a><a href="#roadmap">Roadmap</a>
+    <a href="https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway">GitHub</a>
+  </div>
+</div></nav>
+
+<header><div class="wrap">
+  <div class="tag">HSK Chain Horizon Hackathon · Seoul · Team PJ</div>
+  <h1>Agent-to-agent <em>KRW settlement</em> with an AI FX desk, built on HSK Chain.</h1>
+  <p class="lead">A Korean exporter's agent invoices an overseas buyer's agent. The buyer's agent pays in a USD stablecoin through HSP. WonWay's FX agent delivers KRW to the seller within seconds, at the real exchange rate minus a small quoted spread, inside risk limits that are enforced on-chain.</p>
+  <div class="btns">
+    <a class="btn primary" href="#demo">Watch the 46 s demo</a>
+    <a class="btn" href="https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway">Source code</a>
+    <a class="btn" href="https://dorahacks.io/build/52837">DoraHacks: AI Agent Trading</a>
+    <a class="btn" href="https://dorahacks.io/build/52848">DoraHacks: A2A Settlement</a>
+  </div>
+  <div class="stats">
+    <div class="stat"><b>23.7 s</b><span>20,000 USD invoice settled to 26,564,564 KRW on testnet</span></div>
+    <div class="stat"><b>20 bps</b><span>from the market rate, quoted up front</span></div>
+    <div class="stat"><b>673.50 USD</b><span>captured on HSKSwap in 3 trades, 52 s</span></div>
+    <div class="stat"><b>188 tests</b><span>59 Hardhat, 118 Python, 11 on a local chain</span></div>
+  </div>
+</div></header>
+
+<section id="demo"><div class="wrap">
+  <h2>Demo</h2>
+  <p class="sub">A live run on HSK Chain testnet (chain 133). Every step links to the block explorer.</p>
+  <div class="video"><iframe src="https://www.youtube-nocookie.com/embed/DcpSUCbOWSQ" title="WonWay demo" allow="encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>
+</div></section>
+
+<section id="how"><div class="wrap">
+  <h2>How it works</h2>
+  <p class="sub">Korean exporters are paid in US dollars but need won, and settling a cross-border invoice still takes days and several banks. Three agents replace that chain.</p>
+  <div class="grid3">
+    <div class="card"><div class="n">Seller agent</div><h3>Anchors the terms</h3><p>Registers the invoice terms (hash, payee, amount, expiry) in a SettlementRegistry contract on HSK Chain.</p></div>
+    <div class="card"><div class="n">Buyer agent</div><h3>Checks before it pays</h3><p>Compares the terms it received with the on-chain record, so a swapped payee or amount is rejected before any money moves. Then builds an HSP Payment Mandate and pays in a USD stablecoin.</p></div>
+    <div class="card"><div class="n">FX desk agent</div><h3>Pays out in won</h3><p>Delivers KRW from desk inventory at the market rate minus a 20 bps spread, or converts on HSKSwap in slices that stay inside an on-chain deviation guard. It also trades the KRW/USD pool when it drifts from the market rate.</p></div>
+  </div>
+  <div class="flow"><span>Seller agent</span>→<span>SettlementRegistry</span>→<span>Buyer agent checks</span>→<span>HSP payment</span>→<span>attest</span>→<span>FX desk</span>→<span>KRW to seller</span></div>
+  <p class="note">Operators steer the desk in Korean or English: trade size, check frequency, risk profile, target KRW share, and "why did you do that?"</p>
+</div></section>
+
+<section id="limits"><div class="wrap">
+  <h2>Risk limits live in the contract</h2>
+  <p class="sub">FxDesk enforces them on every trade. The agent can trade but cannot withdraw, and chat can tighten the agent's own settings but never loosen what the contract enforces.</p>
+  <div class="limits">
+    <div class="limit"><b>15 min</b><span>maximum age of the reference rate</span></div>
+    <div class="limit"><b>5%</b><span>largest rate change one update may make</span></div>
+    <div class="limit"><b>10,000 USD</b><span>per-trade cap</span></div>
+    <div class="limit"><b>200,000 USD</b><span>daily cap</span></div>
+    <div class="limit"><b>100 bps</b><span>deviation guard against the reference rate</span></div>
+    <div class="limit"><b>200 bps</b><span>drawdown breaker that pauses the desk</span></div>
+  </div>
+</div></section>
+
+<section id="live"><div class="wrap">
+  <h2>Live on HSK Chain testnet</h2>
+  <p class="sub">Deployed 2026-12-01 to chain 133; the six contracts of the first deployment are source-verified on Blockscout. Since 2026-12-02 the desk trades on HSKSwap through its SwapRouter02.</p>
+  <h3>First HSKSwap trades</h3>
+  <p class="sub">The tKRW/tUSD pool opened at 1,400 KRW per USD while the reference rate was 1,327.45, a 547 bps gap. In three ticks the agent sold USD into the pool, each trade inside the per-trade cap and the deviation guard, and left the pool 5 bps from the reference rate.</p>
+  <table>
+    <thead><tr><th>Trade</th><th>USD in</th><th>KRW out</th><th>Rate</th><th>Edge over the reference</th><th>Transaction</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td class="num">10,000.00</td><td class="num">13,846,365</td><td class="num">1,384.64</td><td class="num pos">+430.80 USD</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/tx/0xd2d42b96493474fea4c0abeb71e091a7a417d17d96e76a4c6e2116f2a35b992b">0xd2d4…992b</a></td></tr>
+      <tr><td>2</td><td class="num">10,000.00</td><td class="num">13,559,179</td><td class="num">1,355.92</td><td class="num pos">+214.46 USD</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/tx/0xa06764578b5d275094fc8f9095bf3e52093ccc6316690c4caa77d6a54b66f0f5">0xa067…f0f5</a></td></tr>
+      <tr><td>3</td><td class="num">5,218.37</td><td class="num">6,964,609</td><td class="num">1,334.63</td><td class="num pos">+28.24 USD</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/tx/0x38633174cfc030efb1a0d4bf1adf609b8da3580f8eacca06125a47e1485e875d">0x3863…875d</a></td></tr>
+    </tbody>
+  </table>
+  <h3 style="margin-top:36px">Contracts</h3>
+  <table>
+    <thead><tr><th>Contract</th><th>Address</th></tr></thead>
+    <tbody>
+      <tr><td>FxDesk</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15#code">0x547457E7EFB89e0cD29A52a69e26526bC55EAC15</a></td></tr>
+      <tr><td>SettlementRegistry</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/address/0x66b36850daB1149bEFE40216c025826037706379#code">0x66b36850daB1149bEFE40216c025826037706379</a></td></tr>
+      <tr><td>HSKSwap pool (tKRW/tUSD, 0.05%)</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/address/0x7E09e365591191CdBF99C87FF8e0c945D09364Bd">0x7E09e365591191CdBF99C87FF8e0c945D09364Bd</a></td></tr>
+      <tr><td>UniV3Adapter (HSKSwap SwapRouter02)</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/address/0x021fC5Fe3228c111B8215E0335d5ADEd040f631b">0x021fC5Fe3228c111B8215E0335d5ADEd040f631b</a></td></tr>
+      <tr><td>tUSD (test token)</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/address/0xf475bA94aEfA5d56aF0cdFB5217305A12848C56F#code">0xf475bA94aEfA5d56aF0cdFB5217305A12848C56F</a></td></tr>
+      <tr><td>tKRW (test token)</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/address/0x7796c96A0f15e0B98846ae43aB56f1Fd6376cce0#code">0x7796c96A0f15e0B98846ae43aB56f1Fd6376cce0</a></td></tr>
+    </tbody>
+  </table>
+  <p class="note">All addresses: <a href="https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway/blob/main/deployments/133.json">deployments/133.json</a>.</p>
+</div></section>
+
+<section><div class="wrap two">
+  <div>
+    <h2>Two tracks</h2>
+    <ul class="plain">
+      <li><b>AI Agent Trading</b>: spread capture and inventory rebalancing on HSKSwap under contract-enforced limits, with a conversational control panel.</li>
+      <li><b>Agent Payments &amp; A2A Settlement</b>: seller and buyer agents, terms verified against the chain, HSP Payment Mandate, on-chain settlement record.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Status, stated plainly</h2>
+    <ul class="plain status">
+      <li><b>HSP:</b> the USD leg runs on a local stand-in for the HSP gateway until our HSP QA access is confirmed; its order format follows the HSP Agentic Payment guide.</li>
+      <li><b>tKRW</b> is a valueless test token because no regulated KRW stablecoin is live yet. The KRW leg is one address in the configuration.</li>
+      <li><b>HSKSwap pool:</b> our own tKRW/tUSD pool with one team position, because no KRW stablecoin pool exists yet.</li>
+    </ul>
+  </div>
+</div></section>
+
+<section id="roadmap"><div class="wrap two">
+  <div>
+    <h2>Roadmap</h2>
+    <ol class="road">
+      <li>Live HSP QA payments, then HSK Chain mainnet deployment.</li>
+      <li>A regulated KRW stablecoin in place of tKRW once one is issued, in HSKSwap pools with outside liquidity.</li>
+      <li>On-chain verification of HSP payment receipts in place of the trusted attester.</li>
+      <li>Multi-corridor support (KRW/HKD, KRW/USD) and exporter-side accounting exports.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>Team PJ</h2>
+    <ul class="plain">
+      <li><b>Bugeon Park</b>: engineering</li>
+      <li><b>Woojin Jeong</b>: product and pitch</li>
+    </ul>
+    <p class="note">Stack: Solidity 0.8.24, OpenZeppelin 5, Hardhat; Python agent with web3.py and a FastAPI dashboard; HSP Agentic Payment client over MCP; HSK Chain.</p>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <span>WonWay · Team PJ · HSK Chain Horizon Hackathon · Seoul 2026</span>
+  <span>Testnet only. tKRW and tUSD are valueless test tokens.</span>
+</div></footer>
+</body>
+</html>
