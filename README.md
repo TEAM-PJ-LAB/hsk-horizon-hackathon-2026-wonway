@@ -35,10 +35,26 @@ All six contracts are source-verified on the explorer (FxDesk as a partial match
 | DemoPoolAdapter | [`0xB2C89a3D7C7ac85c14C919c943ddB8068cFadab7`](https://testnet-explorer.hskchain.net/address/0xB2C89a3D7C7ac85c14C919c943ddB8068cFadab7) |
 | SettlementRegistry | [`0x66b36850daB1149bEFE40216c025826037706379`](https://testnet-explorer.hskchain.net/address/0x66b36850daB1149bEFE40216c025826037706379) |
 | FxDesk | [`0x547457E7EFB89e0cD29A52a69e26526bC55EAC15`](https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15) |
+| HSKSwapPool (tKRW/tUSD, 0.05%) | [`0x7E09e365591191CdBF99C87FF8e0c945D09364Bd`](https://testnet-explorer.hskchain.net/address/0x7E09e365591191CdBF99C87FF8e0c945D09364Bd) |
+| UniV3Adapter | [`0x021fC5Fe3228c111B8215E0335d5ADEd040f631b`](https://testnet-explorer.hskchain.net/address/0x021fC5Fe3228c111B8215E0335d5ADEd040f631b) |
 
-The demo pool was seeded at 1,400 KRW per USD while the market rate was about 1,331
-(Frankfurter, 2026-11-30), so the agent's first run on testnet trades the pool toward the real
-rate. Every transaction it sends is listed in the dashboard with an explorer link.
+Since 2026-12-02 the desk trades on **HSKSwap**: `npm run hskswap:testnet` opened a tKRW/tUSD
+pool on HSKSwap's V3 factory (`0x2dC2…f3A0`), seeded one liquidity position and pointed FxDesk at
+a `UniV3Adapter` for HSKSwap's `SwapRouter02` (`0xa691…4237`). The DemoPool of the first
+deployment is no longer used.
+
+**First HSKSwap trades.** The pool opened at 1,400 KRW per USD while the reference rate was
+1,327.45, a 547 bps gap. In its first three ticks (52 seconds) the agent sold USD into the pool,
+each trade inside the desk's per-trade cap and deviation guard:
+
+| Trade | USD in | KRW out | Rate | Edge over the reference | Transaction |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 10,000.00 | 13,846,365 | 1,384.64 | +430.80 USD | [`0xd2d4…992b`](https://testnet-explorer.hskchain.net/tx/0xd2d42b96493474fea4c0abeb71e091a7a417d17d96e76a4c6e2116f2a35b992b) |
+| 2 | 10,000.00 | 13,559,179 | 1,355.92 | +214.46 USD | [`0xa067…f0f5`](https://testnet-explorer.hskchain.net/tx/0xa06764578b5d275094fc8f9095bf3e52093ccc6316690c4caa77d6a54b66f0f5) |
+| 3 | 5,218.37 | 6,964,609 | 1,334.63 | +28.24 USD | [`0x3863…875d`](https://testnet-explorer.hskchain.net/tx/0x38633174cfc030efb1a0d4bf1adf609b8da3580f8eacca06125a47e1485e875d) |
+
+The pool ended 5 bps from the reference rate, with 673.50 USD captured. Every transaction the
+agent sends is listed in the dashboard with an explorer link.
 
 ## Try it in one minute
 
@@ -78,7 +94,8 @@ python -m wonway serve                     # dashboard at http://127.0.0.1:8000
 - `SettlementRegistry` records each invoice from registration to payment to delivery, with an
   optional gate on the official HSK Chain KYC SBT. One HSP payment can settle one invoice.
 - `ISwapAdapter` keeps the desk independent of any one DEX ABI. Adapters for a
-  constant-product pool and for a Uniswap-V3-style `SwapRouter02` (HSKSwap) are included.
+  constant-product pool and for a Uniswap-V3-style `SwapRouter02` are included; on testnet the
+  desk trades through HSKSwap's `SwapRouter02`.
 
 **Agent** (`agent/`, Python 3.11+, standard library only for the core)
 
@@ -163,10 +180,10 @@ cd agent && python -m pytest         # 118 tests; 11 more run against a local no
 | Area | State |
 | --- | --- |
 | Contracts, agent, settlement flow, chat, dashboard, CLI | Done and tested |
-| On-chain execution (web3) | Verified end to end on a local node (6 tests) |
+| On-chain execution (web3) | Verified end to end on a local node (11 tests: 6 on the demo pool, 5 on Uniswap V3) |
 | HSK Chain testnet deployment | Live since 2026-12-01; addresses above and in `deployments/133.json` |
 | Live HSP payment | Order creation follows the published guide. The signing leg needs the live tool schemas, which are readable only after HSP's IP allowlisting; until then the USD leg runs on a local stand-in for the gateway |
-| HSKSwap venue | `UniV3Adapter` is in place; the agent currently reads prices from the constant-product pool. A HSKSwap pool venue is the next step |
+| HSKSwap venue | Live on testnet since 2026-12-02 (trades above). The tKRW/tUSD pool is the team's own, with one position, because no KRW stablecoin pool exists yet |
 
 Other limits worth knowing: the free reference-rate sources publish daily rates, not ticks; the
 settlement agent that attests HSP payments is a trusted role; and tKRW has no value.
@@ -174,7 +191,7 @@ settlement agent that attests HSP payments is a trusted role; and tKRW has no va
 ## Roadmap
 
 1. Live HSP QA payments, then HSK Chain mainnet deployment.
-2. HSKSwap pool as the default venue, with a KRW stablecoin once one is issued.
+2. A regulated KRW stablecoin in place of tKRW once one is issued, in HSKSwap pools with outside liquidity.
 3. On-chain verification of HSP payment receipts in place of the trusted attester.
 4. Multi-corridor support (KRW/HKD, KRW/USD) and exporter-side accounting exports.
 

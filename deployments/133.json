@@ -7,7 +7,7 @@
   "attester": "0xB95eeA721204118b34266B8822bB4cFa3f2eF76D",
   "seller": "0xB95eeA721204118b34266B8822bB4cFa3f2eF76D",
   "initialRate": "1400",
-  "venue": "demo-pool",
+  "venue": "hskswap",
   "gasSpentNative": "0.006458664896070119",
   "contracts": {
     "tUSD": "0xf475bA94aEfA5d56aF0cdFB5217305A12848C56F",
@@ -15,6 +15,24 @@
     "DemoPool": "0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C",
     "DemoPoolAdapter": "0xB2C89a3D7C7ac85c14C919c943ddB8068cFadab7",
     "SettlementRegistry": "0x66b36850daB1149bEFE40216c025826037706379",
-    "FxDesk": "0x547457E7EFB89e0cD29A52a69e26526bC55EAC15"
+    "FxDesk": "0x547457E7EFB89e0cD29A52a69e26526bC55EAC15",
+    "HSKSwapPool": "0x7E09e365591191CdBF99C87FF8e0c945D09364Bd",
+    "UniV3Adapter": "0x021fC5Fe3228c111B8215E0335d5ADEd040f631b"
+  },
+  "hskswap": {
+    "router": "0xa6914E66690c6794244B5f66a09eAEbf66254237",
+    "quoter": "0x73820d9eE5Bf1BfcD429580320FC7A374E8fa1cC",
+    "factory": "0x2dC2c21D1049F786C535bF9d45F999dB5474f3A0",
+    "positionManager": "0x73dEc6bfa6751509b08480bd97f54b874E3b20e8",
+    "pool": "0x7E09e365591191CdBF99C87FF8e0c945D09364Bd",
+    "fee": 500,
+    "startRate": "1400",
+    "positionId": "113",
+    "tickLower": -351010,
+    "tickUpper": -346940,
+    "liquidity": "35313929842060628141",
+    "tick": -348770,
+    "setupAt": "2026-12-01T16:57:08.542Z",
+    "gasSpentNative": "0.005737650561835537"
   }
 }

@@ -14,7 +14,7 @@ Narration is in the right-hand column. Keep the cursor still while speaking.
 | 1:30 | Journal: point at the trade row and its reason | Every decision is in the journal with its reason, including the trades it refuses. |
 | 1:40 | Chat: type `거래 크기 3000달러`, then `보수적으로`, then `why` | The operator steers the agent in Korean or English: trade size, frequency, risk appetite. Chat can tighten the agent, but it can never loosen what the contract enforces. |
 | 2:00 | Show `FxDesk.sol` limits section in the editor | Those limits live in the vault: rate freshness, per-trade and daily caps, a deviation guard and a drawdown breaker. The agent can trade, but it cannot withdraw. |
-| 2:15 | Terminal: test run ending in "50 passing" and "116 passed" | 172 automated tests cover the contracts and the agent, including a full settlement on a local chain. |
+| 2:15 | Terminal: test run ending in "59 passing" and "118 passed" | 188 automated tests cover the contracts and the agent, including a full settlement on a local chain and the HSKSwap setup on Uniswap V3. |
 | 2:25 | Closing card: repo URL, "Team PJ" | Korea is opening the door to won stablecoins. WonWay is the settlement rail agents will need when they arrive. |
 
 ## Before recording
@@ -30,7 +30,7 @@ transactions and replaces the 0:30 to 1:30 shots.
 
 1. Once: `cd contracts && npm run rate:testnet` so the desk uses today's USD/KRW rate.
 2. Start the screen recording first, then `cd agent && python -m wonway serve --mode chain`.
-   The demo pool still pays about 1,400 KRW per USD, so within the first ticks (every 15 s) the
+   A freshly opened HSKSwap pool pays about 1,400 KRW per USD, so within the first ticks (every 15 s) the
    agent trades it toward the real rate. Capture those trades in the journal. This happens once:
    after the pool has converged, the agent trades again only when the market rate moves.
 3. Point at the "On-chain activity" panel and open one swap in the explorer.

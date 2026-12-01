@@ -29,9 +29,9 @@ WonWay is the rail for the moment both sides run AI agents.
 No regulated KRW stablecoin is live yet, so the demo uses a valueless test token (tKRW).
 The KRW leg is one address in the configuration.
 
-**What is built:** 6 contracts deployed on HSK Chain testnet, a Python agent, a dashboard and a
-CLI; 50 Hardhat tests and 116 Python tests, plus 6 tests that run a full settlement on a local
-chain. In chain mode every transaction the agent sends is listed with an explorer link.
+**What is built:** 6 contracts deployed on HSK Chain testnet plus an adapter that trades on
+HSKSwap, a Python agent, a dashboard and a CLI; 59 Hardhat tests and 118 Python tests, plus 11
+tests that run against a local chain (a full settlement, and the HSKSwap setup on Uniswap V3). In chain mode every transaction the agent sends is listed with an explorer link.
 
 **Links:**
 - Repository: https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway
@@ -40,7 +40,8 @@ chain. In chain mode every transaction the agent sends is listed with an explore
 - Deployment (HSK Chain testnet, chain id 133):
   - FxDesk: https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15
   - SettlementRegistry: https://testnet-explorer.hskchain.net/address/0x66b36850daB1149bEFE40216c025826037706379
-  - DemoPool: https://testnet-explorer.hskchain.net/address/0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C
+  - HSKSwap pool (tKRW/tUSD): https://testnet-explorer.hskchain.net/address/0x7E09e365591191CdBF99C87FF8e0c945D09364Bd
+  - First HSKSwap trade: https://testnet-explorer.hskchain.net/tx/0xd2d42b96493474fea4c0abeb71e091a7a417d17d96e76a4c6e2116f2a35b992b
   - All addresses: https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway/blob/main/deployments/133.json
 
 **Team:** Team PJ. Bugeon Park (engineering), Woojin Jeong (product and pitch).
