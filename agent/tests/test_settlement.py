@@ -279,3 +279,17 @@ def test_hsp_mcp_client_maps_calls_to_the_published_tools():
         HspMcpClient(lambda n, a: "oops").get_chain_config()
     with pytest.raises(HspError, match="unexpected HSP response type"):
         HspMcpClient(lambda n, a: 42).get_chain_config()
+
+
+def test_hsp_stand_in_ids_are_unique_across_restarts():
+    """A restarted agent gets a fresh stand-in; its payment references must not collide with
+    ones the on-chain registry has already consumed (PaymentRefUsed)."""
+    mandate = {"contents": {"id": "c1", "payment_request": {"details": {"total": {"amount": {"currency": "USD", "value": "1.00"}}}}}}
+    ids = set()
+    for _ in range(3):  # three "restarts"
+        hsp = MockHsp({BUYER_WALLET: 100 * USD})
+        order = hsp.create_order("Team PJ", "0xPayee", mandate)
+        payment = hsp.pay(order, BUYER_WALLET)
+        assert payment["status"] == "success"
+        ids.add((order["order_id"], payment["payment_id"]))
+    assert len(ids) == 3

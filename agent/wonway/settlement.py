@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Protocol
@@ -212,11 +213,16 @@ def _payment_target(chain_config: dict[str, Any]) -> dict[str, Any]:
 
 
 class MockHsp:
-    """Local stand-in for the HSP gateway: orders, balances and one-time payments."""
+    """Local stand-in for the HSP gateway: orders, balances and one-time payments.
+
+    IDs carry a random per-instance prefix, like the real gateway's globally unique IDs, so a
+    restarted agent never reuses a payment reference that the registry has already consumed.
+    """
 
     def __init__(self, balances: dict[str, int] | None = None, usd_decimals: int = 6) -> None:
         self.balances = dict(balances or {})
         self.usd_decimals = usd_decimals
+        self._session = secrets.token_hex(4)
         self.orders: dict[str, dict[str, Any]] = {}
         self.payments: dict[str, dict[str, Any]] = {}
 
@@ -245,7 +251,7 @@ class MockHsp:
             raise HspError("amount.currency must be USD")
         if "merchant_authorization" in cart_mandate:
             raise HspError("merchant_authorization must not be provided")
-        order_id = f"order-{len(self.orders) + 1}"
+        order_id = f"order-{self._session}-{len(self.orders) + 1}"
         order = {
             "order_id": order_id,
             "merchant_name": merchant_name,
@@ -263,7 +269,7 @@ class MockHsp:
             raise HspError("unknown order")
         if stored["status"] == "paid":
             raise HspError("order is already paid")
-        payment_id = f"payment-{len(self.payments) + 1}"
+        payment_id = f"payment-{self._session}-{len(self.payments) + 1}"
         amount = stored["amount_raw"]
         if self.balances.get(payer, 0) < amount:
             payment = {"payment_id": payment_id, "order_id": stored["order_id"], "status": "failed",
@@ -371,6 +377,7 @@ class SettlementReceipt:
     problems: list[str] = field(default_factory=list)
     timeline: list[tuple[str, float]] = field(default_factory=list)
     conversion: ConversionReport | None = None
+    txs: list[dict] = field(default_factory=list)  # chain mode: the transactions this settlement sent
 
 
 class SettlementOrchestrator:

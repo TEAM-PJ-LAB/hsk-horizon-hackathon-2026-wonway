@@ -12,6 +12,9 @@
     "deploy:local": "hardhat run scripts/deploy.js --network localhost",
     "deploy:testnet": "hardhat run scripts/deploy.js --network hskTestnet",
     "deploy:mainnet": "hardhat run scripts/deploy.js --network hskMainnet",
+    "rate:local": "hardhat run scripts/set-rate.js --network localhost",
+    "rate:testnet": "hardhat run scripts/set-rate.js --network hskTestnet",
+    "rate:mainnet": "hardhat run scripts/set-rate.js --network hskMainnet",
     "wallet:new": "node scripts/new-wallet.js"
   },
   "devDependencies": {

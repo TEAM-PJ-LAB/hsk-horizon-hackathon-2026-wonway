@@ -37,7 +37,11 @@
   #chatlog { height:170px; overflow:auto; background:#10141a; border:1px solid var(--line); border-radius:7px; padding:8px 10px; }
   #chatlog p { margin:0 0 6px; } #chatlog .me { color:var(--blue); } .muted { color:var(--muted); }
   .scroll { max-height:330px; overflow:auto; }
-  @media (max-width:1000px){ .kpis{grid-template-columns:repeat(2,1fr);} .col7,.col5{grid-column:span 12;} }
+  a { color:var(--blue); text-decoration:none; } a:hover { text-decoration:underline; }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
+  .txs a { margin-right:8px; white-space:nowrap; }
+  .grid2 { display:grid; grid-template-columns:5fr 7fr; gap:18px; }
+  @media (max-width:1000px){ .kpis{grid-template-columns:repeat(2,1fr);} .col7,.col5{grid-column:span 12;} .grid2{grid-template-columns:1fr;} }
 </style>
 </head>
 <body>
@@ -50,7 +54,7 @@
   <div class="kpis">
     <div class="kpi"><span>Reference rate</span><b id="ref">-</b><small>KRW per USD</small></div>
     <div class="kpi"><span>Pool rate</span><b id="pool">-</b><small id="dev">-</small></div>
-    <div class="kpi"><span>Desk NAV</span><b id="nav">-</b><small>USD, marked at reference</small></div>
+    <div class="kpi"><span>Desk NAV</span><b id="nav">-</b><small id="navNote">USD in the desk, marked at reference</small></div>
     <div class="kpi"><span>Spread capture</span><b id="pnl">-</b><small id="trades">-</small></div>
     <div class="kpi"><span>Desk spread income</span><b id="spread">-</b><small id="rebal">-</small></div>
     <div class="kpi"><span>Daily allowance left</span><b id="daily">-</b><small id="caps">-</small></div>
@@ -58,7 +62,7 @@
 
   <section class="col7">
     <h2>Invoice settlements</h2>
-    <div class="scroll"><table><thead><tr><th>Invoice</th><th>Status</th><th>USD</th><th>KRW delivered</th><th>Rate</th><th>Cost</th><th>Time</th></tr></thead><tbody id="receipts"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Invoice</th><th>Status</th><th>USD</th><th>KRW delivered</th><th>Rate</th><th>Cost</th><th>Time</th><th class="chainOnly">On-chain</th></tr></thead><tbody id="receipts"></tbody></table></div>
     <form id="invoiceForm"><input id="invoiceUsd" type="number" min="1" step="any" value="20000" aria-label="Invoice amount in USD"><button>Settle new invoice</button></form>
   </section>
 
@@ -68,7 +72,15 @@
     <div class="bar"><i id="shareBar" style="width:50%"></i></div>
     <div class="muted" id="inv">-</div>
     <table style="margin-top:10px"><tbody id="limits"></tbody></table>
-    <form id="rateForm"><input id="rateIn" type="number" step="any" placeholder="Move reference rate (sim only)" aria-label="Reference rate"><button class="alt">Set rate</button><button class="alt" type="button" id="tickBtn">Run tick</button></form>
+    <form id="rateForm"><input id="rateIn" class="simOnly" type="number" step="any" placeholder="Move reference rate (simulation)" aria-label="Reference rate"><button class="alt simOnly">Set rate</button><button class="alt" type="button" id="tickBtn">Run tick</button></form>
+  </section>
+
+  <section class="col12 chainOnly" id="chainBox" hidden>
+    <h2 id="chainTitle">On-chain activity</h2>
+    <div class="grid2">
+      <table><thead><tr><th>Contract</th><th>Address</th></tr></thead><tbody id="contracts"></tbody></table>
+      <div class="scroll" style="max-height:220px"><table><thead><tr><th>Time</th><th>Call</th><th>Block</th><th>Gas</th><th>Transaction</th></tr></thead><tbody id="txs"></tbody></table></div>
+    </div>
   </section>
 
   <section class="col7">
@@ -87,6 +99,10 @@ const $ = (id) => document.getElementById(id);
 const fmt = (n, d = 2) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const post = (url, body) => fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) }).then(async (r) => { const j = await r.json(); if (!r.ok) throw new Error(j.detail || r.statusText); return j; });
+const short = (h) => h.slice(0, 10) + "…" + h.slice(-6);
+const link = (base, kind, id, text) => base ? `<a href="${base}/${kind}/${esc(id)}" target="_blank" rel="noopener">${esc(text)}</a>` : esc(text);
+const NETWORKS = { 133: "HSK Chain testnet", 177: "HSK Chain mainnet" };
+const STEP = { registerInvoice: "register", attestPayment: "attest", fillInvoiceInternal: "fill", fillInvoice: "fill (pool)", swap: "swap", updateRate: "rate" };
 const signed = (el, v) => { el.textContent = (v >= 0 ? "+" : "") + fmt(v); el.className = v > 0 ? "pos" : v < 0 ? "neg" : ""; };
 
 function detail(e) {
@@ -94,6 +110,7 @@ function detail(e) {
   if (e.kind === "rebalance") return `${e.side} ${fmt(e.trade_usd)} USD at ${e.cost_bps} bps cost. ${e.reason}`;
   if (e.kind === "fill") return `${e.route}: ${fmt(e.usd_in)} USD -> ${fmt(e.krw_out, 0)} KRW at ${e.rate} (${e.shortfall_bps} bps)`;
   if (e.kind === "rate") return `reference rate ${e.rate} from ${e.source}`;
+  if (e.kind === "rate_rejected") return `${e.reason} from ${e.source}. The desk kept its rate; the owner can confirm a large move with npm run rate:testnet`;
   if (e.kind === "chat") return `"${e.message}" -> ${e.intent}`;
   if (e.kind === "settlement") return `${e.status}${e.krw_delivered ? ", " + fmt(e.krw_delivered, 0) + " KRW at " + e.effective_rate : ""}${e.problems ? ": " + e.problems.join("; ") : ""}${e.reason ? ": " + e.reason : ""}`;
   return e.reason || "";
@@ -101,7 +118,10 @@ function detail(e) {
 
 async function refresh() {
   const s = await (await fetch("/api/state")).json(), x = s.snapshot;
-  $("mode").textContent = s.mode === "sim" ? "simulation" : "chain " + (s.deployment.chainId || "");
+  const c = s.chain, ex = c ? c.explorer : "";
+  $("mode").textContent = s.mode === "sim" ? "simulation" : (NETWORKS[c.chain_id] || "chain " + c.chain_id);
+  document.querySelectorAll(".chainOnly").forEach((el) => { el.hidden = !c; });
+  document.querySelectorAll(".simOnly").forEach((el) => { el.hidden = !!c; });
   const halted = x.paused || s.paused_by_chat;
   $("run").textContent = halted ? "paused" : "running"; $("run").className = "tag " + (halted ? "off" : "on");
   $("clock").textContent = new Date().toLocaleTimeString();
@@ -109,6 +129,7 @@ async function refresh() {
   $("dev").textContent = `${x.deviation_bps > 0 ? "+" : ""}${x.deviation_bps} bps vs reference`;
   $("dev").className = Math.abs(x.deviation_bps) > 30 ? "warn" : "";
   $("nav").textContent = fmt(x.nav_usd);
+  $("navNote").textContent = s.hsp_usd_received ? `in the desk, + ${fmt(s.hsp_usd_received, 0)} USD received via HSP` : "USD in the desk, marked at reference";
   signed($("pnl"), x.realized_profit_usd); $("trades").textContent = `${x.trades} trades, ${x.refusals} refusals`;
   signed($("spread"), x.spread_income_usd); $("rebal").textContent = `rebalance cost ${fmt(x.rebalance_cost_usd)} USD`;
   $("daily").textContent = fmt(x.remaining_daily_usd, 0); $("caps").textContent = `per trade ${fmt(s.limits.per_trade_cap_usd, 0)} USD`;
@@ -121,7 +142,12 @@ async function refresh() {
     ["Desk spread", s.config.desk_spread_bps + " bps"], ["Trade size (agent)", s.config.soft_per_trade_cap_usd ? fmt(s.config.soft_per_trade_cap_usd, 0) + " USD" : "on-chain cap"],
     ["Check interval", s.config.tick_interval_s + " s"],
   ].map(([k, v]) => `<tr><td class="muted">${k}</td><td style="text-align:right">${v}</td></tr>`).join("");
-  $("receipts").innerHTML = s.receipts.map((r) => `<tr><td>${esc(r.invoice_no)}</td><td><span class="kind ${r.status === "settled" ? "trade" : "refuse"}">${esc(r.status)}</span></td><td>${fmt(r.usd_amount, 0)}</td><td>${fmt(r.krw_delivered, 0)}</td><td>${r.effective_rate || "-"}</td><td>${r.cost_bps} bps</td><td>${r.elapsed_s}s</td></tr>`).join("") || `<tr><td colspan="7" class="muted">No invoices yet</td></tr>`;
+  $("receipts").innerHTML = s.receipts.map((r) => `<tr><td>${esc(r.invoice_no)}</td><td><span class="kind ${r.status === "settled" ? "trade" : "refuse"}">${esc(r.status)}</span></td><td>${fmt(r.usd_amount, 0)}</td><td>${fmt(r.krw_delivered, 0)}</td><td>${r.effective_rate || "-"}</td><td>${r.cost_bps} bps</td><td>${r.elapsed_s}s</td>${c ? `<td class="txs">${(r.txs || []).map((t) => link(ex, "tx", t.hash, STEP[t.fn] || t.fn)).join("") || "-"}</td>` : ""}</tr>`).join("") || `<tr><td colspan="8" class="muted">No invoices yet</td></tr>`;
+  if (c) {
+    $("chainTitle").textContent = `On-chain activity · ${NETWORKS[c.chain_id] || "chain " + c.chain_id} · ${c.tx_count} transactions this session`;
+    $("contracts").innerHTML = Object.entries(c.contracts).map(([k, a]) => `<tr><td class="muted">${esc(k)}</td><td class="mono">${link(ex, "address", a, a)}</td></tr>`).join("");
+    $("txs").innerHTML = c.txs.map((t) => `<tr><td class="muted">${new Date(t.t * 1000).toLocaleTimeString()}</td><td>${esc(t.fn)}</td><td>${link(ex, "block", t.block, t.block)}</td><td>${fmt(t.gas_used, 0)}</td><td class="mono">${link(ex, "tx", t.hash, short(t.hash))}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">No transactions yet. The agent sends one when it posts a rate, trades or settles an invoice.</td></tr>`;
+  }
   $("journal").innerHTML = s.journal.map((e) => `<tr><td class="muted">${new Date(e.t * 1000).toLocaleTimeString()}</td><td><span class="kind ${esc(e.kind)}">${esc(e.kind)}</span></td><td>${esc(detail(e))}</td></tr>`).join("");
 }
 

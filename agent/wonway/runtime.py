@@ -10,18 +10,21 @@ import os
 import threading
 import time
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any, Callable
 
 from .agent import AgentConfig, FxAgent
 from .chat import ChatController
 from .fxmath import to_rate_e18
-from .rates import RateFeed, StaticRateProvider, default_providers
+from .rates import RateFeed, RateProvider, StaticRateProvider, default_providers
 from .risk import RiskLimits
 from .settlement import BuyerAgent, BuyerPolicy, MockHsp, SellerAgent, SettlementOrchestrator, SettlementReceipt
 from .sim import SimDesk, SimRegistry, SimVenue
 
 USD = 10**6
 KRW = 10**18
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TX_HISTORY = 25
 SELLER_WALLET = "0xSellerAgent"
 BUYER_WALLET = "0xBuyerAgent"
 DESK_USD_ACCOUNT = "0xWonWayDesk"
@@ -38,6 +41,8 @@ class Runtime:
     clock: Callable[[], float]
     rate_provider: StaticRateProvider | None = None  # sim only: lets a demo move the FX rate
     deployment: dict[str, Any] = field(default_factory=dict)
+    explorer: str = ""
+    tx_log: list[dict[str, Any]] = field(default_factory=list)  # chain mode: every confirmed transaction
     receipts: list[SettlementReceipt] = field(default_factory=list)
     lock: threading.RLock = field(default_factory=threading.RLock)
     _invoice_seq: int = 0
@@ -51,12 +56,14 @@ class Runtime:
     def new_invoice(self, usd_amount: float, description: str = "") -> SettlementReceipt:
         with self.lock:
             self._invoice_seq += 1
+            first_tx = len(self.tx_log)
             tokens = self.agent.desk.tokens
             terms, invoice_id = self.seller.issue_terms(
                 f"INV-{self._invoice_seq:04d}", int(usd_amount * tokens.usd_unit), self.clock(),
                 description=description or "Export order",
             )
             receipt = self.orchestrator.settle(terms, invoice_id, self.buyer)
+            receipt.txs = self.tx_log[first_tx:]
             self.receipts.append(receipt)
             return receipt
 
@@ -93,8 +100,23 @@ class Runtime:
                 },
                 "journal": list(reversed(self.agent.journal.tail(40))),
                 "receipts": [receipt_dict(r) for r in reversed(self.receipts[-10:])],
+                # Invoice USD is paid through HSP, not into the desk contract, so the on-chain NAV
+                # drops by what the desk paid out in KRW; this is the USD that came in for it.
+                "hsp_usd_received": sum(r.usd_amount for r in self.receipts
+                                        if r.status in ("settled", "partially_settled")),
                 "deployment": self.deployment,
+                "chain": self._chain_view() if self.mode == "chain" else None,
             }
+
+    def _chain_view(self) -> dict[str, Any]:
+        contracts = dict(self.deployment.get("contracts", {}))
+        return {
+            "chain_id": self.deployment.get("chainId"),
+            "explorer": self.explorer,
+            "contracts": contracts,
+            "tx_count": len(self.tx_log),
+            "txs": list(reversed(self.tx_log[-TX_HISTORY:])),
+        }
 
 
 def receipt_dict(receipt: SettlementReceipt) -> dict[str, Any]:
@@ -128,26 +150,64 @@ def build_sim(start_rate: float = 1400.0, clock: Callable[[], float] | None = No
     )
 
 
-def build_chain(env: dict[str, str] | None = None) -> Runtime:
+def read_dotenv(path: str | Path) -> dict[str, str]:
+    """Parse a .env file (KEY=VALUE lines, optional `export`, quotes and ` #` comments)."""
+    values: dict[str, str] = {}
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return values
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.removeprefix("export ").strip()
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        elif " #" in value:
+            value = value.split(" #", 1)[0].rstrip()
+        if key:
+            values[key] = value
+    return values
+
+
+def resolve_deployment(name: str | None) -> Path:
+    """Find a deployment file given as an absolute path, or relative to the working directory
+    or the repository root (so the agent can be started from agent/ or from the repo root)."""
+    path = Path(name or "deployments/133.json")
+    candidates = [path] if path.is_absolute() else [Path.cwd() / path, REPO_ROOT / path]
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(f"deployment file not found: {path} (run `npm run deploy:testnet` in contracts/)")
+
+
+def build_chain(env: dict[str, str] | None = None, providers: list[RateProvider] | None = None) -> Runtime:
     """Connect to a deployment. Reads WONWAY_RPC, WONWAY_DEPLOYMENT, WONWAY_OPERATOR_KEY
-    (or DEPLOYER_PRIVATE_KEY) and optionally WONWAY_SELLER_KEY.
+    (or DEPLOYER_PRIVATE_KEY), and optionally WONWAY_SELLER_KEY and WONWAY_EXPLORER, from the
+    environment and from the repository's .env (the environment wins).
 
     The USD leg still goes through the local HSP stand-in until the live HSP signing flow
     is wired (see settlement.HspMcpClient); every KRW leg and every record is on-chain.
     """
     from .onchain import connect
 
-    env = dict(os.environ if env is None else env)
+    if env is None:
+        env = {**read_dotenv(REPO_ROOT / ".env"), **{k: v for k, v in os.environ.items() if v}}
     key = env.get("WONWAY_OPERATOR_KEY") or env.get("DEPLOYER_PRIVATE_KEY")
     if not key:
         raise RuntimeError("set WONWAY_OPERATOR_KEY (or DEPLOYER_PRIVATE_KEY) in .env")
     onchain = connect(
-        env.get("WONWAY_RPC", "https://testnet.hsk.xyz"),
-        env.get("WONWAY_DEPLOYMENT", "deployments/133.json"),
+        env.get("WONWAY_RPC") or "https://testnet.hsk.xyz",
+        resolve_deployment(env.get("WONWAY_DEPLOYMENT")),
         key,
         env.get("WONWAY_SELLER_KEY") or None,
+        env.get("WONWAY_EXPLORER") or None,
     )
-    agent = FxAgent(RateFeed(default_providers(), cache_ttl_s=60), onchain.venue, onchain.desk, onchain.registry)
+    feed = RateFeed(providers if providers is not None else default_providers(), cache_ttl_s=60)
+    agent = FxAgent(feed, onchain.venue, onchain.desk, onchain.registry)
     seller_wallet = onchain.registry._seller.address
     hsp = MockHsp({BUYER_WALLET: 1_000_000 * 10**onchain.desk.tokens.usd_decimals})
     return Runtime(
@@ -160,4 +220,6 @@ def build_chain(env: dict[str, str] | None = None) -> Runtime:
                          BuyerPolicy(max_payment_usd=100_000 * 10**onchain.desk.tokens.usd_decimals)),
         clock=time.time,
         deployment=onchain.deployment,
+        explorer=onchain.explorer,
+        tx_log=onchain.tx_log,
     )

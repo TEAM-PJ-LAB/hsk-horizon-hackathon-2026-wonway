@@ -8,7 +8,8 @@ Reverts are translated into DeskError/VenueError carrying the contract's custom 
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+import time
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -22,12 +23,19 @@ from .ports import Balances, DeskError, PoolState, TokenSpec, VenueError
 from .risk import RiskLimits
 
 ABI_DIR = Path(__file__).parent / "abi"
+# Official Blockscout explorers (docs.hskchain.net, Network Info).
+EXPLORERS = {133: "https://testnet-explorer.hskchain.net", 177: "https://hsk.blockscout.com"}
 STATUS_NAMES = ("none", "open", "paid", "settled", "cancelled")
 VENUE_ERRORS = {"InsufficientOutput", "InsufficientLiquidity"}
 
 
 def load_abi(name: str) -> list[dict[str, Any]]:
     return json.loads((ABI_DIR / f"{name}.json").read_text())
+
+
+def explorer_url(chain_id: int, override: str | None = None) -> str:
+    """Base URL of the block explorer for a chain ('' when unknown, e.g. a local node)."""
+    return (override or EXPLORERS.get(chain_id, "")).rstrip("/")
 
 
 def _bytes32(value: str) -> bytes:
@@ -38,13 +46,16 @@ def _bytes32(value: str) -> bytes:
 
 
 class Chain:
-    """One signer on one RPC endpoint."""
+    """One signer on one RPC endpoint. Every confirmed transaction is appended to `tx_log`,
+    which several signers on the same deployment can share."""
 
-    def __init__(self, w3: Web3, private_key: str, error_abis: list[list[dict[str, Any]]]) -> None:
+    def __init__(self, w3: Web3, private_key: str, error_abis: list[list[dict[str, Any]]],
+                 tx_log: list[dict[str, Any]] | None = None) -> None:
         self.w3 = w3
         self.account = Account.from_key(private_key)
         self.address = self.account.address
         self.chain_id = w3.eth.chain_id
+        self.tx_log: list[dict[str, Any]] = tx_log if tx_log is not None else []
         self._errors: dict[str, tuple[str, list[str]]] = {}
         for abi in error_abis:
             for item in abi:
@@ -89,8 +100,13 @@ class Chain:
         tx["gas"] = tx["gas"] * 12 // 10  # headroom over the estimate
         signed = self.account.sign_transaction(tx)
         receipt = self.w3.eth.wait_for_transaction_receipt(self.w3.eth.send_raw_transaction(signed.raw_transaction))
+        tx_hash = Web3.to_hex(receipt["transactionHash"])
         if receipt["status"] != 1:
-            raise DeskError(f"transaction reverted: {receipt['transactionHash'].hex()}")
+            raise DeskError(f"transaction reverted: {tx_hash}")
+        self.tx_log.append({
+            "t": time.time(), "fn": function.fn_name, "hash": tx_hash, "from": self.address,
+            "block": receipt["blockNumber"], "gas_used": receipt["gasUsed"],
+        })
         return receipt
 
 
@@ -233,17 +249,21 @@ class Onchain:
     registry: OnchainRegistry
     desk: OnchainDesk
     deployment: dict[str, Any]
+    explorer: str = ""
+    tx_log: list[dict[str, Any]] = field(default_factory=list)
 
 
-def connect(rpc_url: str, deployment_file: str | Path, operator_key: str, seller_key: str | None = None) -> Onchain:
+def connect(rpc_url: str, deployment_file: str | Path, operator_key: str, seller_key: str | None = None,
+            explorer: str | None = None) -> Onchain:
     """Wire the ports to a deployment. The operator key also acts as rate updater and attester."""
     deployment = json.loads(Path(deployment_file).read_text())
     w3 = Web3(Web3.HTTPProvider(rpc_url, request_kwargs={"timeout": 30}))
     if w3.eth.chain_id != deployment["chainId"]:
         raise DeskError(f"RPC chain id {w3.eth.chain_id} does not match deployment chain id {deployment['chainId']}")
     abis = [load_abi(name) for name in ("FxDesk", "SettlementRegistry", "DemoPool", "TestToken")]
-    operator = Chain(w3, operator_key, abis)
-    seller = Chain(w3, seller_key, abis) if seller_key else operator
+    tx_log: list[dict[str, Any]] = []
+    operator = Chain(w3, operator_key, abis, tx_log)
+    seller = Chain(w3, seller_key, abis, tx_log) if seller_key else operator
     contracts = deployment["contracts"]
     return Onchain(
         chain=operator,
@@ -251,4 +271,6 @@ def connect(rpc_url: str, deployment_file: str | Path, operator_key: str, seller
         registry=OnchainRegistry(seller, operator, contracts["SettlementRegistry"]),
         desk=OnchainDesk(operator, contracts["FxDesk"]),
         deployment=deployment,
+        explorer=explorer_url(deployment["chainId"], explorer),
+        tx_log=tx_log,
     )

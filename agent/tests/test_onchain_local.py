@@ -103,3 +103,34 @@ def test_agent_captures_the_spread_on_chain(world):
     assert onchain.desk.ref_rate()[0] == 1380 * 10**18
     assert onchain.desk.nav_usd() > nav_before
     assert not onchain.desk.paused()
+
+
+def test_every_transaction_is_logged_with_its_hash(world):
+    onchain, _, _ = world
+    fns = {tx["fn"] for tx in onchain.tx_log}
+    assert {"registerInvoice", "attestPayment", "fillInvoiceInternal", "updateRate", "swap"} <= fns
+    w3 = onchain.chain.w3
+    for tx in onchain.tx_log:
+        assert tx["hash"].startswith("0x") and len(tx["hash"]) == 66
+        assert w3.eth.get_transaction_receipt(tx["hash"])["blockNumber"] == tx["block"]
+    seller = onchain.registry._seller.address
+    assert all(tx["from"] == seller for tx in onchain.tx_log if tx["fn"] == "registerInvoice")
+    assert onchain.explorer == ""  # a local node has no public explorer
+
+
+def test_chain_runtime_attaches_transactions_to_each_invoice(world):
+    from wonway.runtime import build_chain, receipt_dict
+
+    env = {"WONWAY_RPC": RPC, "WONWAY_DEPLOYMENT": str(DEPLOYMENT),
+           "WONWAY_OPERATOR_KEY": OWNER_KEY, "WONWAY_SELLER_KEY": SELLER_KEY}
+    rt = build_chain(env, providers=[StaticRateProvider(1380)])
+    receipt = rt.new_invoice(1_000, "chain runtime check")
+
+    assert receipt.status == "settled", receipt.problems
+    assert [tx["fn"] for tx in receipt.txs][:2] == ["registerInvoice", "attestPayment"]
+    assert receipt.txs[-1]["fn"] in ("fillInvoiceInternal", "fillInvoice")
+    assert receipt_dict(receipt)["txs"] == receipt.txs
+    chain = rt.state()["chain"]
+    assert chain["chain_id"] == 31337 and chain["explorer"] == ""
+    assert chain["tx_count"] == len(receipt.txs) and chain["txs"][0]["hash"] == receipt.txs[-1]["hash"]
+    assert chain["contracts"]["FxDesk"] == rt.deployment["contracts"]["FxDesk"]
