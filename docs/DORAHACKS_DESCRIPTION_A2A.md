@@ -1,5 +1,7 @@
 **Demo video (46 s, live on HSK Chain testnet):** https://youtu.be/DcpSUCbOWSQ
 
+**Website:** https://team-pj-lab.github.io/hsk-horizon-hackathon-2026-wonway/
+
 WonWay is also entered in AI Agent Trading as [WonWay](https://dorahacks.io/build/52837). Same codebase; this page covers the agent-to-agent settlement side.
 
 ## The problem
