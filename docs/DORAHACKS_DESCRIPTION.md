@@ -27,6 +27,12 @@ FxDesk enforces rate freshness, a per-update rate-jump limit, per-trade and dail
 - tKRW is a valueless test token because no regulated KRW stablecoin is live yet. The KRW leg is one address in the configuration.
 - The venue is a constant-product demo pool. An HSKSwap adapter (UniV3Adapter) is in the repo and is the next step.
 
+## Roadmap
+1. Live HSP QA payments, then HSK Chain mainnet deployment.
+2. HSKSwap pool as the default venue, with a KRW stablecoin once one is issued.
+3. On-chain verification of HSP payment receipts in place of the trusted attester.
+4. Multi-corridor support (KRW/HKD, KRW/USD) and exporter-side accounting exports.
+
 ## Tech stack
 Solidity 0.8.24, OpenZeppelin 5, Hardhat; Python agent (web3.py, FastAPI dashboard); HSP Agentic Payment client over MCP (live once allowlisted); HSK Chain testnet.
 
