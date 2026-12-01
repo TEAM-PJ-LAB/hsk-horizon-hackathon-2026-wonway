@@ -7,6 +7,8 @@ stablecoin through HSP (HashKey Settlement Platform). WonWay's FX agent delivers
 seller within seconds, at the real exchange rate minus a small quoted spread, inside risk
 limits that are enforced on-chain.
 
+**Demo video (46 s, live on HSK Chain testnet):** https://youtu.be/DcpSUCbOWSQ
+
 Built for the **HSK Chain Horizon Hackathon · Seoul**, entering both tracks:
 
 | Track | What WonWay does |

@@ -35,7 +35,7 @@ chain. In chain mode every transaction the agent sends is listed with an explore
 
 **Links:**
 - Repository: https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway
-- Demo video: (add link)
+- Demo video: https://youtu.be/DcpSUCbOWSQ (46 s, live testnet run)
 - Deployment (HSK Chain testnet, chain id 133):
   - FxDesk: https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15
   - SettlementRegistry: https://testnet-explorer.hskchain.net/address/0x66b36850daB1149bEFE40216c025826037706379
