@@ -109,6 +109,7 @@ cp .env.example .env                 # or: cd contracts && npm run wallet:new (f
 cd contracts && npm install
 npm run deploy:testnet               # HSK Chain testnet (133); writes deployments/133.json
 npm run rate:testnet                 # owner sets the desk to today's USD/KRW (or RATE=1330.89 npm run rate:testnet)
+npm run verify:testnet               # publish the Solidity sources on the explorer
 cd ../agent && pip install -e ".[chain,server]"
 python -m wonway serve --mode chain  # dashboard at http://127.0.0.1:8000
 ```
@@ -128,7 +129,7 @@ Gas: deploying and seeding the full stack uses about 6.7 million gas (0.0065 HSK
 ## Tests
 
 ```bash
-cd contracts && npm test             # 47 Hardhat tests
+cd contracts && npm test             # 48 Hardhat tests
 cd agent && python -m pytest         # 116 tests; 6 more run against a local node:
 #   (cd contracts && npm run node) & (cd contracts && npm run deploy:local)
 #   WONWAY_LOCAL_RPC=http://127.0.0.1:8545 python -m pytest tests/test_onchain_local.py

@@ -30,7 +30,7 @@ No regulated KRW stablecoin is live yet, so the demo uses a valueless test token
 The KRW leg is one address in the configuration.
 
 **What is built:** 6 contracts deployed on HSK Chain testnet, a Python agent, a dashboard and a
-CLI; 47 Hardhat tests and 116 Python tests, plus 6 tests that run a full settlement on a local
+CLI; 48 Hardhat tests and 116 Python tests, plus 6 tests that run a full settlement on a local
 chain. In chain mode every transaction the agent sends is listed with an explorer link.
 
 **Links:**
