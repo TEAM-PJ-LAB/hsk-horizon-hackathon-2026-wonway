@@ -15,16 +15,19 @@
     "rate:local": "hardhat run scripts/set-rate.js --network localhost",
     "rate:testnet": "hardhat run scripts/set-rate.js --network hskTestnet",
     "rate:mainnet": "hardhat run scripts/set-rate.js --network hskMainnet",
+    "verify:testnet": "hardhat run scripts/verify.js --network hskTestnet",
+    "verify:mainnet": "hardhat run scripts/verify.js --network hskMainnet",
     "wallet:new": "node scripts/new-wallet.js"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-chai-matchers": "^2.0.8",
     "@nomicfoundation/hardhat-ethers": "^3.0.8",
     "@nomicfoundation/hardhat-network-helpers": "^1.0.12",
+    "@nomicfoundation/hardhat-verify": "^2.1.4",
     "chai": "^4.5.0",
     "dotenv": "^16.4.5",
     "ethers": "^6.13.4",
-    "hardhat": "^2.22.17",
+    "hardhat": "^2.26.0",
     "solc": "0.8.24"
   },
   "dependencies": {

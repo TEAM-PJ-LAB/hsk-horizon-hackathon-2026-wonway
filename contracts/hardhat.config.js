@@ -1,6 +1,7 @@
 require("dotenv").config({ path: require("path").join(__dirname, "..", ".env") });
 require("@nomicfoundation/hardhat-ethers");
 require("@nomicfoundation/hardhat-chai-matchers");
+require("@nomicfoundation/hardhat-verify");
 
 const { subtask } = require("hardhat/config");
 const { TASK_COMPILE_SOLIDITY_GET_SOLC_BUILD } = require("hardhat/builtin-tasks/task-names");
@@ -48,4 +49,26 @@ module.exports = {
       accounts,
     },
   },
+  // Source verification on the official Blockscout explorers (docs.hskchain.net, Network Info).
+  // The testnet explorer runs its own API; the mainnet one is hosted by Blockscout and needs a
+  // free key from dev.blockscout.com.
+  etherscan: {
+    apiKey: {
+      hskTestnet: process.env.BLOCKSCOUT_API_KEY || "not-needed",
+      hskMainnet: process.env.BLOCKSCOUT_API_KEY || "",
+    },
+    customChains: [
+      {
+        network: "hskTestnet",
+        chainId: 133,
+        urls: { apiURL: "https://testnet-explorer.hskchain.net/api", browserURL: "https://testnet-explorer.hskchain.net" },
+      },
+      {
+        network: "hskMainnet",
+        chainId: 177,
+        urls: { apiURL: "https://api.blockscout.com/177/api", browserURL: "https://hsk.blockscout.com" },
+      },
+    ],
+  },
+  sourcify: { enabled: false },
 };

@@ -17,10 +17,11 @@
 const fs = require("fs");
 const path = require("path");
 const { ethers, network } = require("hardhat");
+const { usd, krw, DESK_LIMITS, tokenArgs } = require("./params");
 
-const env = (name, fallback) => (process.env[name] && process.env[name].trim()) || fallback;
-
-async function main() {
+// Deploys and seeds the stack; returns the deployments/<chainId>.json record without writing it.
+async function deployStack({ env: source = process.env, log = console.log } = {}) {
+  const env = (name, fallback) => (source[name] && source[name].trim()) || fallback;
   const [deployer] = await ethers.getSigners();
   if (!deployer) throw new Error("No deployer account: set DEPLOYER_PRIVATE_KEY in .env");
   const { chainId } = await ethers.provider.getNetwork();
@@ -32,34 +33,24 @@ async function main() {
   const rateE18 = ethers.parseUnits(rateText, 18);
   const seed = env("SEED_DEMO", "1") !== "0";
 
-  const usd = (n) => ethers.parseUnits(String(n), 6);
-  const krw = (n) => ethers.parseUnits(String(n), 18);
-
-  console.log(`Network ${network.name} (chain ${chainId}), deployer ${deployer.address}`);
+  log(`Network ${network.name} (chain ${chainId}), deployer ${deployer.address}`);
   const startBalance = await ethers.provider.getBalance(deployer.address);
 
   const deploy = async (name, args) => {
     const contract = await (await ethers.getContractFactory(name)).deploy(...args);
     await contract.waitForDeployment();
-    console.log(`  ${name.padEnd(20)} ${contract.target}`);
+    log(`  ${name.padEnd(20)} ${contract.target}`);
     return contract;
   };
   const send = async (txPromise) => (await txPromise).wait();
 
-  const tUSD = await deploy("TestToken", ["WonWay Test USD", "tUSD", 6, usd(1_000), deployer.address]);
-  const tKRW = await deploy("TestToken", ["WonWay Test Korean Won", "tKRW", 18, krw(1_400_000), deployer.address]);
+  const tUSD = await deploy("TestToken", tokenArgs("tUSD", deployer.address));
+  const tKRW = await deploy("TestToken", tokenArgs("tKRW", deployer.address));
   const pool = await deploy("DemoPool", [tUSD.target, tKRW.target, deployer.address]);
   const adapter = await deploy("DemoPoolAdapter", [pool.target]);
   const registry = await deploy("SettlementRegistry", [deployer.address, attester]);
 
-  const limits = {
-    perTradeCapUsd: usd(10_000),
-    dailyCapUsd: usd(200_000),
-    maxDeviationBps: 100,
-    maxRateJumpBps: 500,
-    maxDrawdownBps: 200,
-    maxRateAge: 900,
-  };
+  const limits = DESK_LIMITS;
   const desk = await deploy("FxDesk", [
     deployer.address,
     tUSD.target,
@@ -76,7 +67,7 @@ async function main() {
   const kyc = env("KYC_SBT_ADDRESS", "");
   if (kyc) {
     await send(registry.setKyc(kyc, Number(env("KYC_MIN_LEVEL", "1"))));
-    console.log(`  KYC gate on: ${kyc}`);
+    log(`  KYC gate on: ${kyc}`);
   }
 
   if (seed) {
@@ -94,7 +85,7 @@ async function main() {
     await send(tUSD.approve(desk.target, deskUsd));
     await send(tKRW.approve(desk.target, deskKrw));
     await send(desk.deposit(deskUsd, deskKrw));
-    console.log("  Seeded demo pool and desk inventory");
+    log("  Seeded demo pool and desk inventory");
   }
 
   const spent = startBalance - (await ethers.provider.getBalance(deployer.address));
@@ -118,14 +109,23 @@ async function main() {
       FxDesk: desk.target,
     },
   };
+  return out;
+}
+
+async function main() {
+  const out = await deployStack();
   const dir = path.join(__dirname, "..", "..", "deployments");
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${chainId}.json`);
+  const file = path.join(dir, `${out.chainId}.json`);
   fs.writeFileSync(file, JSON.stringify(out, null, 2) + "\n");
   console.log(`Gas spent: ${out.gasSpentNative} (native token). Addresses written to ${path.relative(process.cwd(), file)}`);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { deployStack };
