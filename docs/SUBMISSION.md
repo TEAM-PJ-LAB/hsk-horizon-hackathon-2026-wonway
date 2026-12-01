@@ -9,7 +9,7 @@ Two companies' AI agents settle a cross-border invoice in seconds: paid in USD t
 
 **Tags:** AI Agent, DeFi, PayFi, Stablecoin, FX, HSP, HSK Chain
 
-**Description:**
+**Description:** the text submitted on DoraHacks is [DORAHACKS_DESCRIPTION.md](DORAHACKS_DESCRIPTION.md). Earlier draft:
 
 Korean exporters are paid in dollars and need won. Today that takes days and several banks.
 WonWay is the rail for the moment both sides run AI agents.
