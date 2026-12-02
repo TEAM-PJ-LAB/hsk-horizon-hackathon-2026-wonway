@@ -1,0 +1,44 @@
+<p><strong>Demo video (46 s, live on HSK Chain testnet):</strong> <a href="https://youtu.be/DcpSUCbOWSQ">https://youtu.be/DcpSUCbOWSQ</a></p>
+<p><strong>Website:</strong> <a href="https://team-pj-lab.github.io/hsk-horizon-hackathon-2026-wonway/">https://team-pj-lab.github.io/hsk-horizon-hackathon-2026-wonway/</a></p>
+<p><strong>Demo Day:</strong> both team members will pitch in person in Seoul on December 5.</p>
+<p>WonWay is also entered in AI Agent Trading as <a href="https://dorahacks.io/build/52837">WonWay</a>. Same codebase; this page covers the agent-to-agent settlement side.</p>
+<h2>The problem</h2>
+<p>A Korean exporter invoices an overseas buyer in US dollars and needs won. The money takes days and several banks, and an invoice forwarded from inbox to inbox can be altered on the way, for example with a different payee address. Once companies run AI agents, those agents need a way to agree terms and pay without trusting a forwarded document.</p>
+<h2>How a settlement runs</h2>
+<ol>
+<li><strong>Seller agent</strong> publishes payment terms (invoice number, payee address, USD amount, expiry) and registers their hash in a SettlementRegistry contract on HSK Chain.</li>
+<li><strong>Buyer agent</strong> recomputes the hash and compares payee, amount and expiry with the on-chain record and its own spending policy. A swapped address or amount is rejected before any money moves.</li>
+<li>The buyer agent turns accepted terms into an <strong>HSP Cart Mandate</strong>: amount in USD, network and token copied from HSP's <code>get_chain_config</code>, no <code>merchant_authorization</code> (HSP adds it), merchant name "Team PJ".</li>
+<li><strong>HSP order, wallet signature, HSP Gateway</strong>: <code>prepare_payment</code> locks the quote and returns EIP-712 data, the operator confirms recipient, payer and amount, the wallet signs locally, and <code>finalize_payment</code> / <code>submit_payment</code> hand it to the HSP Gateway. <code>query_payment</code> confirms the payment is in a block and attributed to Team PJ.</li>
+<li>The orchestrator <strong>attests</strong> the payment in SettlementRegistry and the <strong>FX agent</strong> pays the seller in KRW at the market rate minus a quoted 20 bps spread, from desk inventory or through HSKSwap when inventory runs short. Every step shows up in the dashboard with an explorer link.</li>
+</ol>
+<h2>First live HSP payment (2 Dec 2026)</h2>
+<ul>
+<li>An invoice of 5.00 USD paid through <strong>HSP's QA gateway</strong>: 5.001501 USDC on Ethereum Sepolia, EIP-3009 via the HSP Gateway, attributed to Team PJ (<a href="https://sepolia.etherscan.io/tx/0x719cc004a1e8db2f6ba607863f192de96bdf9a21f738801427e89f85f8d028b9">Sepolia tx</a>).</li>
+<li>Attested in SettlementRegistry (<a href="https://testnet-explorer.hskchain.net/tx/0x1bec916429484bd9dedcd84371aab1388f700d99a6306f795d65b0d6eb2a55ad">tx</a>); the FX desk then paid the seller 6,624 tKRW at 1,324.80 (<a href="https://testnet-explorer.hskchain.net/tx/0x2593ee56dd1e8dcd600b97fd235f76c960e5d24bb11936b5b191686889b5871a">tx</a>).</li>
+<li>79.5 s end to end, including the operator confirming the payment; HSP broadcast to block inclusion took 11 s. <a href="https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway/blob/main/docs/HSP_LIVE_RUN.md">Full record</a>.</li>
+</ul>
+<h2>Live on HSK Chain testnet (chain 133)</h2>
+<ul>
+<li><a href="https://testnet-explorer.hskchain.net/address/0x66b36850daB1149bEFE40216c025826037706379#code">SettlementRegistry</a> and <a href="https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15#code">FxDesk</a> are deployed and source-verified, with <a href="https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway/blob/main/deployments/133.json">all addresses</a> in the repo.</li>
+<li>Recorded run: a 20,000 USD invoice settled to 26,564,564 KRW at 1,328.23 (20 bps from the market rate) in 23.7 s, with 4 on-chain transactions.</li>
+<li>A forged invoice (changed payee address) is rejected by the buyer agent before payment; this is covered by the test suite.</li>
+<li>200 automated tests: 59 Hardhat, 130 Python (including the HSP flow against a gateway that follows the live tool schemas), and 11 end-to-end tests against a local chain.</li>
+</ul>
+<h2>Status, stated plainly</h2>
+<ul>
+<li><strong>HSP:</strong> live on the QA gateway (Sepolia test USDC), run from the CLI (<code>python -m wonway hsp-pay</code>). The dashboard's demo invoices use a local stand-in that enforces the same order rules, so they run without a wallet confirmation. The agent counts a payment as settled at <code>payment-included</code>; it can wait for <code>payment-safe</code> or <code>payment-finalized</code> instead.</li>
+<li><strong>tKRW</strong> is a valueless test token because no regulated KRW stablecoin is live yet. The KRW leg is one address in the configuration.</li>
+<li>The settlement attester is a trusted role for now. Verifying HSP receipts on-chain is on the roadmap.</li>
+</ul>
+<h2>Roadmap</h2>
+<ol>
+<li>HSK Chain mainnet deployment, then HSP production payments.</li>
+<li>A regulated KRW stablecoin in place of tKRW once one is issued, in HSKSwap pools with outside liquidity.</li>
+<li>On-chain verification of HSP payment receipts in place of the trusted attester.</li>
+<li>Multi-corridor support (KRW/HKD, KRW/USD) and exporter-side accounting exports.</li>
+</ol>
+<h2>Tech stack</h2>
+<p>Solidity 0.8.24, OpenZeppelin 5, Hardhat; Python agent (web3.py, FastAPI dashboard); HSP Agentic Payment client over MCP; HSK Chain testnet.</p>
+<h2>Team</h2>
+<p>Team PJ (Korea): Bugeon Park (engineering), Woojin Jeong (product and pitch).</p>
