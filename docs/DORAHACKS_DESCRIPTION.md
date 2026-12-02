@@ -21,25 +21,25 @@ FxDesk enforces rate freshness, a per-update rate-jump limit, per-trade and dail
 - **Trades on HSKSwap.** The desk swaps through HSKSwap's SwapRouter02 in a tKRW/tUSD V3 pool (0.05% fee). The pool opened 547 bps above the reference rate; in three trades over 52 seconds the agent brought it to 5 bps and captured 673.50 USD ([trade 1](https://testnet-explorer.hskchain.net/tx/0xd2d42b96493474fea4c0abeb71e091a7a417d17d96e76a4c6e2116f2a35b992b), [trade 2](https://testnet-explorer.hskchain.net/tx/0xa06764578b5d275094fc8f9095bf3e52093ccc6316690c4caa77d6a54b66f0f5), [trade 3](https://testnet-explorer.hskchain.net/tx/0x38633174cfc030efb1a0d4bf1adf609b8da3580f8eacca06125a47e1485e875d), [pool](https://testnet-explorer.hskchain.net/address/0x7E09e365591191CdBF99C87FF8e0c945D09364Bd)).
 - 6 contracts deployed and source-verified on Blockscout: [FxDesk](https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15#code), [SettlementRegistry](https://testnet-explorer.hskchain.net/address/0x66b36850daB1149bEFE40216c025826037706379#code), [DemoPool](https://testnet-explorer.hskchain.net/address/0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C#code), [all addresses](https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway/blob/main/deployments/133.json)
 - Recorded run: a 20,000 USD invoice settled to 26,564,564 KRW at 1,328.23 (20 bps from the market rate) in 23.7 s, with 4 on-chain transactions.
-- 188 automated tests: 59 Hardhat, 118 Python, and 11 end-to-end tests against a local chain. The HSKSwap setup script is tested against the official Uniswap V3 contracts.
+- 200 automated tests: 59 Hardhat, 130 Python, and 11 end-to-end tests against a local chain. The HSKSwap setup script is tested against the official Uniswap V3 contracts.
 
 ## Tracks
 - **AI Agent Trading**: on-chain spread capture and inventory rebalancing under contract-enforced limits, with a conversational control panel.
 - **Agent Payments & A2A Settlement**: seller and buyer agents, terms verification against the chain, HSP Payment Mandate, on-chain settlement record.
 
 ## Status, stated plainly
-- The USD leg runs on a local stand-in for the HSP gateway until our HSP QA IP allowlist request is approved; its order format follows the HSP Agentic Payment guide. Every KRW leg and every record is on HSK Chain.
+- HSP is live on the QA gateway: on 2 Dec 2026 an invoice was paid in Sepolia USDC through HSP and settled in KRW by the FX desk ([record](https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway/blob/main/docs/HSP_LIVE_RUN.md)). The dashboard's demo invoices use a local stand-in. Every KRW leg and every record is on HSK Chain.
 - tKRW is a valueless test token because no regulated KRW stablecoin is live yet. The KRW leg is one address in the configuration.
 - The HSKSwap pool is our own tKRW/tUSD pool with one team position, because no KRW stablecoin pool exists yet.
 
 ## Roadmap
-1. Live HSP QA payments, then HSK Chain mainnet deployment.
+1. HSK Chain mainnet deployment, then HSP production payments.
 2. A regulated KRW stablecoin in place of tKRW once one is issued, in HSKSwap pools with outside liquidity.
 3. On-chain verification of HSP payment receipts in place of the trusted attester.
 4. Multi-corridor support (KRW/HKD, KRW/USD) and exporter-side accounting exports.
 
 ## Tech stack
-Solidity 0.8.24, OpenZeppelin 5, Hardhat; Python agent (web3.py, FastAPI dashboard); HSP Agentic Payment client over MCP (live once allowlisted); HSK Chain testnet.
+Solidity 0.8.24, OpenZeppelin 5, Hardhat; Python agent (web3.py, FastAPI dashboard); HSP Agentic Payment client over MCP (live on the QA gateway); HSK Chain testnet.
 
 ## Team
 Team PJ (Korea): Bugeon Park (engineering), Woojin Jeong (product and pitch).

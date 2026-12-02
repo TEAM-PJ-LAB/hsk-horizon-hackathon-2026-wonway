@@ -364,3 +364,12 @@ def test_event_stream_is_decoded_as_utf8_whatever_requests_guesses():
 
     client = McpHttpClient("https://mcp-qa.example/", http=Http())
     assert client._rpc("initialize", {})["instructions"] == text
+
+
+def test_hsp_transaction_hash_is_read_from_tx_signature():
+    """The live query_payment reply names the on-chain transaction `tx_signature`, nested under `payment`."""
+    reply = {"status": "payment-included", "attribution_verified": True,
+             "payment": {"status": "payment-included", "tx_signature": "0x719c", "payer_address": "0xB95e"}}
+    client = HspMcpClient(lambda name, arguments: json.dumps(reply), settle_at="payment-included")
+    payment = client.query_payment("INV-0001-40cc62729c")
+    assert payment["status"] == "success" and payment["tx_hash"] == "0x719c"

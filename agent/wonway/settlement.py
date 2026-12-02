@@ -496,7 +496,8 @@ class HspMcpClient:
             "status": status,
             "hsp_status": hsp_status,
             "reason": reason,
-            "tx_hash": _find(raw, "tx_hash") or _find(raw, "transaction_hash") or _find(raw, "txHash") or "",
+            "tx_hash": (_find(raw, "tx_hash") or _find(raw, "tx_signature") or _find(raw, "transaction_hash")
+                        or _find(raw, "txHash") or ""),
             "raw": raw,
         }
 

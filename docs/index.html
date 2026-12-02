@@ -96,7 +96,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
     <div class="stat"><b>23.7 s</b><span>20,000 USD invoice settled to 26,564,564 KRW on testnet</span></div>
     <div class="stat"><b>20 bps</b><span>from the market rate, quoted up front</span></div>
     <div class="stat"><b>673.50 USD</b><span>captured on HSKSwap in 3 trades, 52 s</span></div>
-    <div class="stat"><b>188 tests</b><span>59 Hardhat, 118 Python, 11 on a local chain</span></div>
+    <div class="stat"><b>200 tests</b><span>59 Hardhat, 130 Python, 11 on a local chain</span></div>
   </div>
 </div></header>
 
@@ -144,6 +144,16 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
       <tr><td>3</td><td class="num">5,218.37</td><td class="num">6,964,609</td><td class="num">1,334.63</td><td class="num pos">+28.24 USD</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/tx/0x38633174cfc030efb1a0d4bf1adf609b8da3580f8eacca06125a47e1485e875d">0x3863…875d</a></td></tr>
     </tbody>
   </table>
+  <h3 style="margin-top:36px">First live HSP payment</h3>
+  <p class="sub">On 2026-12-02 an invoice was paid through HSP's QA gateway and settled in KRW on HSK Chain: 79.5 s end to end, including the operator confirming the payment.</p>
+  <table>
+    <thead><tr><th>Step</th><th>Where</th><th>Transaction</th></tr></thead>
+    <tbody>
+      <tr><td>Buyer agent pays 5.00 USD (5.001501 USDC) through the HSP Gateway, attributed to Team PJ</td><td>Ethereum Sepolia</td><td><a class="mono" href="https://sepolia.etherscan.io/tx/0x719cc004a1e8db2f6ba607863f192de96bdf9a21f738801427e89f85f8d028b9">0x719c…28b9</a></td></tr>
+      <tr><td>Payment attested in SettlementRegistry</td><td>HSK Chain testnet</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/tx/0x1bec916429484bd9dedcd84371aab1388f700d99a6306f795d65b0d6eb2a55ad">0x1bec…55ad</a></td></tr>
+      <tr><td>FX desk pays the seller 6,624 tKRW at 1,324.80</td><td>HSK Chain testnet</td><td><a class="mono" href="https://testnet-explorer.hskchain.net/tx/0x2593ee56dd1e8dcd600b97fd235f76c960e5d24bb11936b5b191686889b5871a">0x2593…871a</a></td></tr>
+    </tbody>
+  </table>
   <h3 style="margin-top:36px">Contracts</h3>
   <table>
     <thead><tr><th>Contract</th><th>Address</th></tr></thead>
@@ -170,7 +180,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   <div>
     <h2>Status, stated plainly</h2>
     <ul class="plain status">
-      <li><b>HSP:</b> the USD leg runs on a local stand-in for the HSP gateway until our HSP QA access is confirmed; its order format follows the HSP Agentic Payment guide.</li>
+      <li><b>HSP:</b> live on the QA gateway (Sepolia test USDC) from the CLI; the dashboard's demo invoices use a local stand-in.</li>
       <li><b>tKRW</b> is a valueless test token because no regulated KRW stablecoin is live yet. The KRW leg is one address in the configuration.</li>
       <li><b>HSKSwap pool:</b> our own tKRW/tUSD pool with one team position, because no KRW stablecoin pool exists yet.</li>
     </ul>
@@ -181,7 +191,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   <div>
     <h2>Roadmap</h2>
     <ol class="road">
-      <li>Live HSP QA payments, then HSK Chain mainnet deployment.</li>
+      <li>HSK Chain mainnet deployment, then HSP production payments.</li>
       <li>A regulated KRW stablecoin in place of tKRW once one is issued, in HSKSwap pools with outside liquidity.</li>
       <li>On-chain verification of HSP payment receipts in place of the trusted attester.</li>
       <li>Multi-corridor support (KRW/HKD, KRW/USD) and exporter-side accounting exports.</li>

@@ -58,6 +58,19 @@ each trade inside the desk's per-trade cap and deviation guard:
 The pool ended 5 bps from the reference rate, with 673.50 USD captured. Every transaction the
 agent sends is listed in the dashboard with an explorer link.
 
+**First live HSP payment.** On 2026-12-02 an invoice was paid through HSP's QA gateway and settled
+in KRW on HSK Chain, end to end, with `python -m wonway hsp-pay --usd 5`
+([full record](docs/HSP_LIVE_RUN.md)):
+
+| Step | Where | Transaction |
+| --- | --- | --- |
+| Buyer agent pays 5.00 USD (5.001501 USDC, EIP-3009 via the HSP Gateway); HSP attributes it to Team PJ | Ethereum Sepolia | [`0x719c…28b9`](https://sepolia.etherscan.io/tx/0x719cc004a1e8db2f6ba607863f192de96bdf9a21f738801427e89f85f8d028b9) |
+| Payment attested in SettlementRegistry | HSK Chain testnet | [`0x1bec…55ad`](https://testnet-explorer.hskchain.net/tx/0x1bec916429484bd9dedcd84371aab1388f700d99a6306f795d65b0d6eb2a55ad) |
+| FX desk pays the seller 6,624 tKRW at 1,324.80 | HSK Chain testnet | [`0x2593…871a`](https://testnet-explorer.hskchain.net/tx/0x2593ee56dd1e8dcd600b97fd235f76c960e5d24bb11936b5b191686889b5871a) |
+
+The whole invoice took 79.5 s, including the operator reading and confirming the HSP payment;
+HSP broadcast the transfer at 23:14:50 KST and it was in a block 11 s later.
+
 ## Try it in one minute
 
 No chain, no keys, no network needed. The simulator follows the contracts rule for rule.
@@ -134,8 +147,9 @@ npm run deploy:testnet               # HSK Chain testnet (133); writes deploymen
 npm run rate:testnet                 # owner sets the desk to today's USD/KRW (or RATE=1330.89 npm run rate:testnet)
 npm run verify:testnet               # publish the Solidity sources on the explorer (see note below)
 npm run hskswap:testnet              # move the desk's venue to an HSKSwap pool (see below)
-cd ../agent && pip install -e ".[chain,server]"
+cd ../agent && pip install -e ".[chain,server,hsp]"
 python -m wonway serve --mode chain  # dashboard at http://127.0.0.1:8000
+python -m wonway hsp-pay --usd 5     # one invoice with a live HSP QA payment (needs the IP allowlist)
 ```
 
 The agent reads keys from the repository's `.env` (the environment wins) and finds
@@ -170,7 +184,7 @@ Gas: deploying and seeding the full stack uses about 6.7 million gas (0.0065 HSK
 
 ```bash
 cd contracts && npm test             # 59 Hardhat tests (9 run scripts/hskswap.js against Uniswap V3)
-cd agent && python -m pytest         # 118 tests; 11 more run against a local node:
+cd agent && python -m pytest         # 130 tests; 11 more run against a local node:
 #   (cd contracts && npm run node) & (cd contracts && npm run deploy:local)
 #   WONWAY_LOCAL_RPC=http://127.0.0.1:8545 python -m pytest tests/test_onchain_local.py          # 6, demo pool
 #   (cd contracts && npm run hskswap:local)
@@ -184,7 +198,7 @@ cd agent && python -m pytest         # 118 tests; 11 more run against a local no
 | Contracts, agent, settlement flow, chat, dashboard, CLI | Done and tested |
 | On-chain execution (web3) | Verified end to end on a local node (11 tests: 6 on the demo pool, 5 on Uniswap V3) |
 | HSK Chain testnet deployment | Live since 2026-12-01; addresses above and in `deployments/133.json` |
-| Live HSP payment | Order creation follows the published guide. The signing leg needs the live tool schemas, which are readable only after HSP's IP allowlisting; until then the USD leg runs on a local stand-in for the gateway |
+| Live HSP payment | Live on HSP's QA gateway since 2026-12-02: `wonway hsp-pay` runs create_order, prepare_payment, local EIP-712 signing, finalize, submit and query_payment ([first payment](docs/HSP_LIVE_RUN.md)). The dashboard's demo invoices still use the local stand-in, so they need no wallet confirmation |
 | HSKSwap venue | Live on testnet since 2026-12-02 (trades above). The tKRW/tUSD pool is the team's own, with one position, because no KRW stablecoin pool exists yet |
 
 Other limits worth knowing: the free reference-rate sources publish daily rates, not ticks; the
@@ -192,7 +206,7 @@ settlement agent that attests HSP payments is a trusted role; and tKRW has no va
 
 ## Roadmap
 
-1. Live HSP QA payments, then HSK Chain mainnet deployment.
+1. HSK Chain mainnet deployment, then HSP production payments.
 2. A regulated KRW stablecoin in place of tKRW once one is issued, in HSKSwap pools with outside liquidity.
 3. On-chain verification of HSP payment receipts in place of the trusted attester.
 4. Multi-corridor support (KRW/HKD, KRW/USD) and exporter-side accounting exports.
