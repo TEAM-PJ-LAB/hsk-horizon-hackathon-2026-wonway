@@ -106,6 +106,84 @@ def run_hsp_probe(url: str, output: Path) -> int:
     return 0
 
 
+SEPOLIA_CHAIN_ID = 11155111
+SEPOLIA_USDC = "0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238"  # Circle's test USDC, as listed by HSP
+
+
+def run_hsp_pay(args: argparse.Namespace) -> int:
+    """One invoice end to end with the live HSP QA gateway paying the USD leg."""
+    import os
+    from datetime import datetime, timezone
+    from functools import partial
+
+    from .hsp_live import ask, ask_address, confirm_payment, typed_data_signer
+    from .hsp_mcp import call_tool, list_tools
+    from .runtime import REPO_ROOT, build_chain, read_dotenv, receipt_dict
+    from .settlement import HspMcpClient
+
+    env = {**read_dotenv(REPO_ROOT / ".env"), **{k: v for k, v in os.environ.items() if v}}
+    key = env.get("WONWAY_HSP_PAYER_KEY") or env.get("WONWAY_OPERATOR_KEY") or env.get("DEPLOYER_PRIVATE_KEY")
+    if not key:
+        print("set WONWAY_HSP_PAYER_KEY (or WONWAY_OPERATOR_KEY / DEPLOYER_PRIVATE_KEY) in .env")
+        return 2
+    payer, sign = typed_data_signer(key)
+    now = lambda: datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")  # noqa: E731
+    log: list[dict] = []
+    tools = [tool["name"] for tool in list_tools(args.url)]
+    print(f"HSP QA gateway reachable: {len(tools)} tools")
+
+    client = HspMcpClient(
+        partial(call_tool, args.url),
+        tools,
+        signer=sign,
+        confirm=confirm_payment,
+        prefer={"chain_id": args.chain_id, "address": args.token},
+        settle_at=args.settle_at,
+        timeout_s=args.timeout,
+        log=lambda name, arguments, result: log.append({"at": now(), "tool": name, "arguments": arguments, "result": result}),
+    )
+    runtime = build_chain(env, hsp=client, buyer_wallet=payer)
+
+    merchant = ask("Merchant name (the team name registered with HSP): ")
+    if not merchant:
+        print("a merchant name is required")
+        return 1
+    seller = runtime.seller.payee
+    if seller.lower() != payer.lower():
+        print(f"  (the seller agent's wallet on HSK Chain is {seller})")
+    pay_to = ask_address("Recipient (pay_to) for the USD stablecoin: ", not_equal=payer)
+    print(f"Payer wallet from .env: {payer}")
+    if ask("Pay from this wallet? Type yes: ").lower() != "yes":
+        return 1
+    runtime.orchestrator.merchant_name = merchant
+    runtime.seller.pay_to = pay_to
+
+    receipt = runtime.new_invoice(args.usd, description="Export order (live HSP)")
+    data = receipt_dict(receipt)
+    out = {"recorded_at": now(), "merchant_name": merchant, "pay_to": pay_to, "payer": payer,
+           "hsp_url": args.url, "settle_at": args.settle_at, "explorer": runtime.explorer,
+           "receipt": data, "hsp_calls": log}
+    args.output.mkdir(parents=True, exist_ok=True)
+    path = args.output / f"hsp-live-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
+    path.write_text(json.dumps(out, indent=2, ensure_ascii=False, default=str) + "\n", encoding="utf-8")
+
+    print(f"\n{receipt.invoice_no}: {receipt.status} in {receipt.elapsed_s:.1f} s")
+    for step, at in receipt.timeline:
+        print(f"  {at:7.1f} s  {step}")
+    if receipt.problems:
+        print("  problems: " + "; ".join(receipt.problems))
+    if receipt.payment_id:
+        print(f"  HSP payment_request_id {receipt.payment_id}")
+    if receipt.payment_tx:
+        print(f"  USD transfer https://sepolia.etherscan.io/tx/{receipt.payment_tx}")
+    if receipt.krw_delivered:
+        print(f"  KRW delivered {receipt.krw_delivered:,.0f} at {receipt.effective_rate:,.2f}")
+    for tx in receipt.txs:
+        print(f"  {tx.get('fn', 'tx')}: {runtime.explorer}/tx/{tx.get('hash')}")
+    print(f"saved {path}")
+    return 0 if receipt.status in ("settled", "partially_settled") else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="wonway", description="WonWay agent")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -117,12 +195,23 @@ def main(argv: list[str] | None = None) -> int:
     probe = sub.add_parser("hsp-probe", help="save the live HSP tool schemas (needs the IP allowlist)")
     probe.add_argument("--url", default="https://mcp-qa.hashkeymerchant.com/")
     probe.add_argument("--output", type=Path, default=Path("docs/hsp-tools.json"))
+    pay = sub.add_parser("hsp-pay", help="settle one invoice with a live HSP QA payment (needs the IP allowlist)")
+    pay.add_argument("--usd", type=float, default=5.0, help="invoice amount in USD")
+    pay.add_argument("--url", default="https://mcp-qa.hashkeymerchant.com/")
+    pay.add_argument("--chain-id", type=int, default=SEPOLIA_CHAIN_ID, help="payment network chain id")
+    pay.add_argument("--token", default=SEPOLIA_USDC, help="stablecoin contract the payer holds")
+    pay.add_argument("--settle-at", default="payment-included",
+                     help="HSP status at which the payment counts as settled (payment-included, payment-safe, ...)")
+    pay.add_argument("--timeout", type=float, default=900.0, help="seconds to wait for HSP")
+    pay.add_argument("--output", type=Path, default=Path("docs/hsp-live"))
     args = parser.parse_args(argv)
 
     if args.command == "demo":
         return run_demo()
     if args.command == "serve":
         return run_serve(args.mode, args.host, args.port)
+    if args.command == "hsp-pay":
+        return run_hsp_pay(args)
     return run_hsp_probe(args.url, args.output)
 
 

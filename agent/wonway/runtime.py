@@ -18,7 +18,15 @@ from .chat import ChatController
 from .fxmath import to_rate_e18
 from .rates import RateFeed, RateProvider, StaticRateProvider, default_providers
 from .risk import RiskLimits
-from .settlement import BuyerAgent, BuyerPolicy, MockHsp, SellerAgent, SettlementOrchestrator, SettlementReceipt
+from .settlement import (
+    BuyerAgent,
+    BuyerPolicy,
+    HspClient,
+    MockHsp,
+    SellerAgent,
+    SettlementOrchestrator,
+    SettlementReceipt,
+)
 from .sim import SimDesk, SimRegistry, SimVenue
 
 USD = 10**6
@@ -186,13 +194,21 @@ def resolve_deployment(name: str | None) -> Path:
     raise FileNotFoundError(f"deployment file not found: {path} (run `npm run deploy:testnet` in contracts/)")
 
 
-def build_chain(env: dict[str, str] | None = None, providers: list[RateProvider] | None = None) -> Runtime:
+def build_chain(
+    env: dict[str, str] | None = None,
+    providers: list[RateProvider] | None = None,
+    hsp: HspClient | None = None,
+    seller_pay_to: str | None = None,
+    buyer_wallet: str | None = None,
+    merchant_name: str = "Team PJ",
+) -> Runtime:
     """Connect to a deployment. Reads WONWAY_RPC, WONWAY_DEPLOYMENT, WONWAY_OPERATOR_KEY
     (or DEPLOYER_PRIVATE_KEY), and optionally WONWAY_SELLER_KEY and WONWAY_EXPLORER, from the
     environment and from the repository's .env (the environment wins).
 
-    The USD leg still goes through the local HSP stand-in until the live HSP signing flow
-    is wired (see settlement.HspMcpClient); every KRW leg and every record is on-chain.
+    Without `hsp` the USD leg goes through the local HSP stand-in; `wonway hsp-pay` passes the
+    live HSP client, the recipient the operator confirmed and the payer wallet. Every KRW leg
+    and every record is on-chain either way.
     """
     from .onchain import connect
 
@@ -211,14 +227,17 @@ def build_chain(env: dict[str, str] | None = None, providers: list[RateProvider]
     feed = RateFeed(providers if providers is not None else default_providers(), cache_ttl_s=60)
     agent = FxAgent(feed, onchain.venue, onchain.desk, onchain.registry)
     seller_wallet = onchain.registry._seller.address
-    hsp = MockHsp({BUYER_WALLET: 1_000_000 * 10**onchain.desk.tokens.usd_decimals})
+    buyer = buyer_wallet or BUYER_WALLET
+    if hsp is None:
+        hsp = MockHsp({buyer: 1_000_000 * 10**onchain.desk.tokens.usd_decimals})
     return Runtime(
         mode="chain",
         agent=agent,
         chat=ChatController(agent, time.time),
-        orchestrator=SettlementOrchestrator(onchain.registry, hsp, agent, time.time),
-        seller=SellerAgent("Hanbit Cosmetics (Busan)", seller_wallet, onchain.desk.address, onchain.registry),
-        buyer=BuyerAgent("Harbour Trading (Hong Kong)", BUYER_WALLET,
+        orchestrator=SettlementOrchestrator(onchain.registry, hsp, agent, time.time, merchant_name=merchant_name),
+        seller=SellerAgent("Hanbit Cosmetics (Busan)", seller_wallet, seller_pay_to or onchain.desk.address,
+                           onchain.registry),
+        buyer=BuyerAgent("Harbour Trading (Hong Kong)", buyer,
                          BuyerPolicy(max_payment_usd=100_000 * 10**onchain.desk.tokens.usd_decimals)),
         clock=time.time,
         deployment=onchain.deployment,

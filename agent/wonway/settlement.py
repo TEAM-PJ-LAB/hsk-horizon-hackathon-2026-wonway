@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import secrets
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Protocol
@@ -157,31 +158,37 @@ class BuyerAgent:
         return problems
 
     def build_cart_mandate(
-        self, terms: PaymentTerms, chain_config: dict[str, Any], usd_decimals: int = 6
+        self,
+        terms: PaymentTerms,
+        chain_config: dict[str, Any],
+        usd_decimals: int = 6,
+        prefer: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Turn accepted terms into an HSP Cart Mandate.
 
         Network and token values are copied from HSP's own `get_chain_config` response and
-        never chosen from memory. `merchant_authorization` is deliberately absent: HSP adds it.
-        The layout follows the Cart Mandate fields named in the HSP guide (`contents.id`,
-        `cart_expiry`, `payment_request.method_data[]`, `payment_request.details`); it has to be
-        checked against the live `create_order` schema before the first QA payment.
+        never chosen from memory; `prefer` (chain_id, address) picks the token the payer holds.
+        `merchant_authorization` is deliberately absent: HSP adds it. The layout follows the live
+        `create_order` schema: `supported_methods` is the x402 URL as a string, and `details.id`
+        becomes HSP's payment_request_id, which must be unique per merchant, so it carries a
+        fragment of the terms hash.
         """
         amount = terms.usd_amount / 10**usd_decimals
         expiry = datetime.fromtimestamp(terms.expiry, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         return {
             "contents": {
                 "id": terms.terms_hash(),
+                "user_cart_confirmation_required": True,
                 "cart_expiry": expiry,
                 "payment_request": {
                     "method_data": [
                         {
-                            "supported_methods": [X402_METHOD],
-                            "data": {"x402Version": 2, **_payment_target(chain_config)},
+                            "supported_methods": X402_METHOD,
+                            "data": {"x402Version": 2, **_payment_target(chain_config, prefer)},
                         }
                     ],
                     "details": {
-                        "id": terms.invoice_no,
+                        "id": f"{terms.invoice_no}-{terms.terms_hash()[2:12]}",
                         "display_items": [
                             {
                                 "label": terms.description or terms.invoice_no,
@@ -195,18 +202,43 @@ class BuyerAgent:
         }
 
 
-def _payment_target(chain_config: dict[str, Any]) -> dict[str, Any]:
-    """Pick the network/token pair to pay with from HSP's chain configuration."""
-    networks = chain_config.get("networks") or [chain_config]
-    for network in networks:
-        for token in network.get("tokens", []):
-            return {
-                "network": network.get("network"),
-                "chain_id": network.get("chain_id"),
-                "contract_address": token.get("address"),
-                "coin": token.get("symbol") or token.get("coin"),
-            }
-    raise HspError("HSP chain configuration lists no payable token")
+def _payment_target(chain_config: dict[str, Any], prefer: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Pick the network/token pair to pay with from HSP's chain configuration.
+
+    The live gateway lists `networks[]` and `tokens[]` side by side, joined on chain_id; the
+    stand-in nests tokens under each network. Only enabled stablecoins paid with EIP-3009 are
+    eligible, and `prefer` narrows the choice to one chain and token contract.
+    """
+    candidates = _token_candidates(chain_config)
+    for network, chain_id, token in candidates:
+        if not network or not token.get("is_stablecoin", True):
+            continue
+        if token.get("payment_protocol", "eip3009") != "eip3009":
+            continue
+        if prefer and prefer.get("chain_id") is not None and chain_id != prefer["chain_id"]:
+            continue
+        if prefer and prefer.get("address") and str(token.get("address", "")).lower() != prefer["address"].lower():
+            continue
+        return {
+            "network": network,
+            "chain_id": chain_id,
+            "contract_address": token.get("address"),
+            "coin": token.get("symbol") or token.get("coin"),
+        }
+    suffix = " matching the configured token" if prefer and candidates else ""
+    raise HspError(f"HSP chain configuration lists no payable token{suffix}")
+
+
+def _token_candidates(chain_config: dict[str, Any]) -> list[tuple[Any, Any, dict[str, Any]]]:
+    networks = chain_config.get("networks") or []
+    if "tokens" in chain_config:
+        names = {n.get("chain_id"): n.get("name") or n.get("network") for n in networks}
+        return [(names.get(t.get("chain_id")), t.get("chain_id"), t) for t in chain_config.get("tokens") or []]
+    return [
+        (n.get("network") or n.get("name"), n.get("chain_id"), t)
+        for n in (networks or [chain_config])
+        for t in n.get("tokens", [])
+    ]
 
 
 # --------------------------------------------------------------------------- HSP adapters
@@ -304,46 +336,210 @@ HSP_TOOLS = (
 )
 
 
+# HSP payment statuses in the order a payment moves through them.
+HSP_STATUS_ORDER = (
+    "payment-required",
+    "payment-submitted",
+    "payment-verified",
+    "payment-processing",
+    "payment-timeout",
+    "payment-included",
+    "payment-safe",
+    "payment-finalized",
+)
+
+
 class HspMcpClient:
-    """HSP Agentic Payment over MCP (QA environment).
+    """HSP Agentic Payment over MCP (QA environment; the caller's IP must be allowlisted).
 
-    `call` is a function `(tool_name, arguments) -> result`; `wonway.hsp_mcp.connect()` builds
-    one on top of the MCP SDK. Access requires the caller's public IP to be on HSP's QA
-    allowlist.
+    `call` is a function `(tool_name, arguments) -> result` (see `wonway.hsp_mcp.call_tool`).
+    `pay` runs the published flow: get_order -> prepare_payment (HSP locks a 5-minute quote and
+    returns EIP-712 data) -> operator confirmation -> wallet signature -> finalize_payment ->
+    submit_payment -> query_payment until the payment reaches `settle_at`. The server builds
+    the x402 payload, the hashes and the user_authorization JWT; this client only signs the
+    EIP-712 data it is given, and never sends a private key anywhere.
 
-    Status: `get_chain_config`, `create_order`, `get_order` and `query_payment` follow the
-    published guide. The signing leg (`prepare_payment` -> wallet signature -> `finalize_payment`
-    -> `submit_payment`) depends on the live tool schemas, which can only be read once the
-    allowlist is in place, so `pay` refuses to guess and asks for them to be captured first
-    with `wonway hsp-probe`.
+    `confirm(summary) -> bool` shows the operator the recipient, the payer and the exact token
+    amount before anything is signed; `signer(eip712) -> "0x..."` signs with the payer wallet.
     """
 
-    def __init__(self, call: Callable[[str, dict[str, Any]], Any], tool_names: list[str] | None = None) -> None:
-        self._call = call
+    def __init__(
+        self,
+        call: Callable[[str, dict[str, Any]], Any],
+        tool_names: list[str] | None = None,
+        *,
+        signer: Callable[[dict[str, Any]], str] | None = None,
+        confirm: Callable[[dict[str, Any]], bool] | None = None,
+        prefer: dict[str, Any] | None = None,
+        settle_at: str = "payment-safe",
+        poll_s: float = 5.0,
+        timeout_s: float = 900.0,
+        sleep: Callable[[float], Any] = time.sleep,
+        clock: Callable[[], float] = time.time,
+        log: Callable[[str, dict[str, Any], Any], Any] | None = None,
+    ) -> None:
         if tool_names is not None:
             missing = [name for name in HSP_TOOLS if name not in tool_names]
             if missing:
                 raise HspError(f"HSP server is missing required tools: {', '.join(missing)}")
+        if settle_at not in HSP_STATUS_ORDER:
+            raise ValueError(f"unknown HSP status {settle_at}")
+        self._raw_call = call
+        self._signer = signer
+        self._confirm = confirm
+        self.prefer = prefer
+        self._settle_rank = HSP_STATUS_ORDER.index(settle_at)
+        self._poll_s = poll_s
+        self._timeout_s = timeout_s
+        self._sleep = sleep
+        self._clock = clock
+        self._log = log
+        self._chain_config: dict[str, Any] | None = None
+        self._merchants: dict[str, str] = {}  # payment_request_id -> merchant name used to create it
+
+    def _call(self, name: str, arguments: dict[str, Any]) -> Any:
+        result = self._raw_call(name, arguments)
+        if self._log is not None:
+            self._log(name, arguments, result)
+        return result
 
     def get_chain_config(self) -> dict[str, Any]:
-        return _as_dict(self._call("get_chain_config", {}))
+        self._chain_config = _as_dict(self._call("get_chain_config", {}))
+        return self._chain_config
 
     def create_order(self, merchant_name: str, pay_to: str, cart_mandate: dict[str, Any]) -> dict[str, Any]:
-        return _as_dict(
+        order = _as_dict(
             self._call("create_order", {"merchant_name": merchant_name, "pay_to": pay_to, "cart_mandate": cart_mandate})
         )
+        request_id = _find(order, "payment_request_id") or _find(cart_mandate, "id", under="details")
+        if request_id:
+            self._merchants[str(request_id)] = merchant_name
+        order.setdefault("merchant_name", merchant_name)
+        order.setdefault("pay_to", pay_to)
+        return order
 
     def get_order(self, arguments: dict[str, Any]) -> dict[str, Any]:
         return _as_dict(self._call("get_order", arguments))
 
     def pay(self, order: dict[str, Any], payer: str) -> dict[str, Any]:
-        raise HspError(
-            "live HSP signing flow is not wired yet: capture the tool schemas with `wonway hsp-probe` "
-            "after the IP allowlist is confirmed"
-        )
+        flow_id = _find(order, "flow_id")
+        request_id = _find(order, "payment_request_id")
+        if not flow_id or not request_id:
+            raise HspError("create_order returned no flow_id or payment_request_id")
+        fetched = self.get_order({"flow_id": flow_id})  # HSP requires reading the order before signing
+        method = _first_method(fetched) or _first_method(order) or {}
+        protocol = self._protocol_for(method)
+        prepared = _as_dict(self._call("prepare_payment", {"flow_id": flow_id, "payer": payer, "protocol": protocol}))
+        for key in ("eip712", "cart_hash", "token_total_raw", "payment_payload", "payment_mandate_contents"):
+            if key not in prepared:
+                raise HspError(f"prepare_payment returned no {key}")
+
+        summary = {
+            "merchant_name": self._merchants.get(str(request_id), order.get("merchant_name")),
+            "pay_to": method.get("pay_to") or order.get("pay_to"),
+            "payer": payer,
+            "network": method.get("network"),
+            "chain_id": method.get("chain_id"),
+            "token": method.get("contract_address"),
+            "coin": method.get("coin"),
+            "token_total_raw": prepared["token_total_raw"],
+            "quote_expires_at": prepared.get("quote_expires_at"),
+            "payment_request_id": request_id,
+        }
+        if self._confirm is None or not self._confirm(summary):
+            raise HspError("payment was not confirmed by the operator")
+        if self._signer is None:
+            raise HspError("no payer signer is configured")
+        signature = self._signer(prepared["eip712"])
+
+        final = _as_dict(self._call("finalize_payment", {
+            "signature": signature,
+            "payment_payload": prepared["payment_payload"],
+            "payment_mandate_contents": prepared["payment_mandate_contents"],
+            "cart_hash": prepared["cart_hash"],
+        }))
+        mandate_json = final.get("payment_mandate_json") or _find(final, "payment_mandate_json")
+        if mandate_json is None:
+            raise HspError("finalize_payment returned no payment_mandate_json")
+        if not isinstance(mandate_json, str):
+            mandate_json = json.dumps(mandate_json, separators=(",", ":"))
+        submitted = self._call("submit_payment", {"payment_mandate_json": mandate_json})
+
+        payment = self._wait(str(request_id))
+        payment["flow_id"] = flow_id
+        payment["submit"] = submitted
+        return payment
 
     def query_payment(self, payment_id: str) -> dict[str, Any]:
-        return _as_dict(self._call("query_payment", {"payment_id": payment_id}))
+        raw = _as_dict(self._call("query_payment", {
+            "payment_request_id": payment_id,
+            "expected_merchant_name": self._merchants.get(payment_id, ""),
+        }))
+        hsp_status = str(_find(raw, "status") or "")
+        rank = HSP_STATUS_ORDER.index(hsp_status) if hsp_status in HSP_STATUS_ORDER else -1
+        verified = _find(raw, "attribution_verified")
+        if hsp_status == "payment-failed":
+            status, reason = "failed", str(_find(raw, "reason") or _find(raw, "message") or "HSP reported payment-failed")
+        elif verified is False:
+            status, reason = "failed", "HSP could not attribute the payment to this merchant"
+        elif rank >= self._settle_rank:
+            status, reason = "success", ""
+        else:
+            status, reason = "pending", f"HSP status {hsp_status or 'unknown'}"
+        return {
+            "payment_id": payment_id,
+            "status": status,
+            "hsp_status": hsp_status,
+            "reason": reason,
+            "tx_hash": _find(raw, "tx_hash") or _find(raw, "transaction_hash") or _find(raw, "txHash") or "",
+            "raw": raw,
+        }
+
+    def _wait(self, request_id: str) -> dict[str, Any]:
+        deadline = self._clock() + self._timeout_s
+        while True:
+            payment = self.query_payment(request_id)
+            if payment["status"] != "pending":
+                return payment
+            if self._clock() >= deadline:
+                payment["status"] = "failed"
+                payment["reason"] = f"timed out waiting for HSP ({payment['hsp_status'] or 'no status'})"
+                return payment
+            self._sleep(self._poll_s)
+
+    def _protocol_for(self, method: dict[str, Any]) -> str:
+        config = self._chain_config or self.get_chain_config()
+        address = str(method.get("contract_address", "")).lower()
+        for _network, chain_id, token in _token_candidates(config):
+            if str(token.get("address", "")).lower() == address and chain_id == method.get("chain_id"):
+                return token.get("payment_protocol") or "eip3009"
+        return "eip3009"
+
+
+def _first_method(order: dict[str, Any]) -> dict[str, Any] | None:
+    methods = _find(order, "method_data")
+    if isinstance(methods, list) and methods:
+        item = methods[0]
+        if isinstance(item, dict):
+            return item.get("data") if isinstance(item.get("data"), dict) else item
+    return None
+
+
+def _find(value: Any, key: str, under: str | None = None) -> Any:
+    """Depth-first search for `key` in nested dicts and lists (optionally inside an `under` dict)."""
+    if isinstance(value, dict):
+        if under is None and key in value:
+            return value[key]
+        for name, child in value.items():
+            found = _find(child, key, None if name == under else under)
+            if found is not None:
+                return found
+    elif isinstance(value, list):
+        for child in value:
+            found = _find(child, key, under)
+            if found is not None:
+                return found
+    return None
 
 
 def _as_dict(result: Any) -> dict[str, Any]:
@@ -374,6 +570,7 @@ class SettlementReceipt:
     elapsed_s: float = 0.0
     payment_id: str = ""
     payment_ref: str = ""
+    payment_tx: str = ""  # live HSP: the stablecoin transfer on the payment network
     problems: list[str] = field(default_factory=list)
     timeline: list[tuple[str, float]] = field(default_factory=list)
     conversion: ConversionReport | None = None
@@ -414,7 +611,9 @@ class SettlementOrchestrator:
 
         # 2. Payment Mandate -> HSP order -> signed payment through the gateway.
         try:
-            mandate = buyer.build_cart_mandate(terms, self.hsp.get_chain_config(), tokens.usd_decimals)
+            mandate = buyer.build_cart_mandate(
+                terms, self.hsp.get_chain_config(), tokens.usd_decimals, getattr(self.hsp, "prefer", None)
+            )
             order = self.hsp.create_order(self.merchant_name, terms.pay_to, mandate)
             mark("order_created")
             payment = self.hsp.pay(order, buyer.wallet)
@@ -425,6 +624,7 @@ class SettlementOrchestrator:
             return self._finish(receipt, started)
         mark("payment_settled")
         receipt.payment_id = payment["payment_id"]
+        receipt.payment_tx = payment.get("tx_hash") or ""
         if payment.get("status") != "success":
             receipt.status = "payment_failed"
             receipt.problems = [payment.get("reason", f"payment status {payment.get('status')}")]

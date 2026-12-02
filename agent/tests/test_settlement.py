@@ -132,10 +132,14 @@ def test_cart_mandate_follows_the_hsp_guide():
 
     assert "merchant_authorization" not in mandate
     assert contents["id"] == terms.terms_hash()
+    assert contents["user_cart_confirmation_required"] is True
     assert contents["cart_expiry"] == "2027-01-15T09:00:00Z"
     assert request["details"]["total"]["amount"] == {"currency": "USD", "value": "20000.00"}
+    # details.id becomes HSP's payment_request_id, unique per merchant
+    assert request["details"]["id"] == "INV-1-" + terms.terms_hash()[2:12]
     method = request["method_data"][0]
-    assert method["supported_methods"] == ["https://www.x402.org/"]
+    # the live create_order schema takes the x402 URL as a string
+    assert method["supported_methods"] == "https://www.x402.org/"
     assert method["data"]["x402Version"] == 2
     # network and token come from HSP's chain configuration, not from constants in our code
     token = world.hsp.get_chain_config()["networks"][0]["tokens"][0]
@@ -263,17 +267,19 @@ def test_hsp_mcp_client_maps_calls_to_the_published_tools():
 
     client = HspMcpClient(call, tool_names=list(HSP_TOOLS))
     assert client.get_chain_config() == {"ok": True}
-    assert client.create_order("Team PJ", "0xPayee", {"contents": {}}) == {"order_id": "o-1"}
-    assert client.query_payment("p-1") == {"order_id": "o-1"}
+    order = client.create_order("Team PJ", "0xPayee", {"contents": {}})
+    assert order == {"order_id": "o-1", "merchant_name": "Team PJ", "pay_to": "0xPayee"}
+    payment = client.query_payment("p-1")
+    assert payment["payment_id"] == "p-1" and payment["status"] == "pending"
     assert calls == [
         ("get_chain_config", {}),
         ("create_order", {"merchant_name": "Team PJ", "pay_to": "0xPayee", "cart_mandate": {"contents": {}}}),
-        ("query_payment", {"payment_id": "p-1"}),
+        ("query_payment", {"payment_request_id": "p-1", "expected_merchant_name": ""}),
     ]
 
     with pytest.raises(HspError, match="missing required tools: finalize_payment"):
         HspMcpClient(call, tool_names=[t for t in HSP_TOOLS if t != "finalize_payment"])
-    with pytest.raises(HspError, match="not wired yet"):
+    with pytest.raises(HspError, match="no flow_id"):
         client.pay({"order_id": "o-1"}, BUYER_WALLET)
     with pytest.raises(HspError, match="non-JSON"):
         HspMcpClient(lambda n, a: "oops").get_chain_config()
