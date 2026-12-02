@@ -7,7 +7,7 @@
 WonWay is also entered in AI Agent Trading as [WonWay](https://dorahacks.io/build/52837). Same codebase; this page covers the agent-to-agent settlement side.
 
 ## The problem
-A Korean exporter invoices an overseas buyer in US dollars and needs won. The money takes days and several banks, and an invoice forwarded from inbox to inbox can be altered on the way, for example with a different payee address. Once companies run AI agents, those agents need a way to agree terms and pay without trusting a forwarded document.
+A Korean exporter invoices an overseas buyer in US dollars and needs won. A bank wire collects fees at several banks, the FX margin is not quoted up front, and crediting the exporter can take more than a day. An invoice forwarded from inbox to inbox can also be altered on the way, for example with a different payee address. Once companies run AI agents, those agents need a way to agree terms and pay without trusting a forwarded document.
 
 ## How a settlement runs
 1. **Seller agent** publishes payment terms (invoice number, payee address, USD amount, expiry) and registers their hash in a SettlementRegistry contract on HSK Chain.

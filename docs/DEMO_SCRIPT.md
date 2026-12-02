@@ -5,7 +5,7 @@ Narration is in the right-hand column. Keep the cursor still while speaking.
 
 | Time | On screen | Narration |
 | --- | --- | --- |
-| 0:00 | Title card: "WonWay: agent-to-agent KRW trade settlement on HSK Chain" | A Korean exporter ships goods to Hong Kong. Today the payment takes days and crosses several banks. WonWay lets the two companies' AI agents settle it in seconds. |
+| 0:00 | Title card: "WonWay: agent-to-agent KRW trade settlement on HSK Chain" | A Korean exporter ships goods to Hong Kong. Today the payment collects fees at several banks, and the FX margin is not quoted up front. WonWay lets the two companies' AI agents settle it in seconds. |
 | 0:15 | Dashboard overview. Point at reference rate, pool rate, desk NAV | This is WonWay's FX desk. It holds US dollar and Korean won inventory in a vault contract on HSK Chain, and tracks the real won-dollar rate against the on-chain pool. |
 | 0:30 | Click **Settle new invoice** with 20000 | The seller's agent registers a 20,000 dollar invoice on-chain. The buyer's agent checks the terms against that record, builds an HSP Payment Mandate and pays in a dollar stablecoin. |
 | 0:45 | Invoice row turns "settled". Point at KRW delivered, rate, cost, time | The seller receives 27.9 million won at 1,397.2, twenty basis points from the real rate. Every step is on-chain: invoice, payment attestation, delivery. |

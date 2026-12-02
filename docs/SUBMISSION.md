@@ -11,7 +11,7 @@ Two companies' AI agents settle a cross-border invoice in seconds: paid in USD t
 
 **Description:** the text submitted on DoraHacks is [DORAHACKS_DESCRIPTION.md](DORAHACKS_DESCRIPTION.md). Earlier draft:
 
-Korean exporters are paid in dollars and need won. Today that takes days and several banks.
+Korean exporters are paid in dollars and need won. Today that means fees at several banks and an FX margin nobody quotes up front.
 WonWay is the rail for the moment both sides run AI agents.
 
 - The seller's agent registers its payment terms on HSK Chain. The buyer's agent checks the
