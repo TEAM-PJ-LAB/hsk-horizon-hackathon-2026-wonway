@@ -398,7 +398,12 @@ class HspMcpClient:
         self._merchants: dict[str, str] = {}  # payment_request_id -> merchant name used to create it
 
     def _call(self, name: str, arguments: dict[str, Any]) -> Any:
-        result = self._raw_call(name, arguments)
+        try:
+            result = self._raw_call(name, arguments)
+        except (RuntimeError, OSError) as exc:  # transport and tool errors surface as payment failures
+            if self._log is not None:
+                self._log(name, arguments, {"error": str(exc)})
+            raise HspError(str(exc)) from exc
         if self._log is not None:
             self._log(name, arguments, result)
         return result

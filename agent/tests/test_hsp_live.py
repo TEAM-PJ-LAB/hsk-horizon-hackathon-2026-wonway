@@ -277,3 +277,55 @@ def test_typed_data_from_json_is_normalized_and_signed():
     signature = sign(prepared["eip712"])
     assert signature.startswith("0x") and len(signature) == 132
     assert Account.recover_message(encode_typed_data(full_message=normalized), signature=signature) == payer
+
+
+class FakeHttp:
+    """Answers like the HSP QA server: SSE frames and an mcp-session-id header."""
+
+    def __init__(self, blocked=False):
+        self.requests = []
+        self.blocked = blocked
+
+    def post(self, url, data, headers, timeout):
+        payload = json.loads(data)
+        self.requests.append((payload.get("method"), headers.get("mcp-session-id")))
+        if self.blocked:
+            return SimpleResponse(403, "<title>Attention Required! | Cloudflare</title>", {})
+        if "id" not in payload:
+            return SimpleResponse(202, "", {})
+        if payload["method"] == "initialize":
+            result = {"serverInfo": {"name": "HSP Agentic Payment", "version": "0.1.0"}}
+        elif payload["method"] == "tools/list":
+            result = {"tools": [{"name": n, "description": "", "inputSchema": {}} for n in HSP_TOOLS]}
+        elif payload["params"]["name"] == "get_chain_config":
+            result = {"content": [{"type": "text", "text": json.dumps(CHAIN_CONFIG)}]}
+        else:
+            result = {"content": [{"type": "text", "text": "order not found"}], "isError": True}
+        body = f"event: message\ndata: {json.dumps({'jsonrpc': '2.0', 'id': payload['id'], 'result': result})}\n\n"
+        return SimpleResponse(200, body, {"content-type": "text/event-stream", "mcp-session-id": "s-1"})
+
+
+class SimpleResponse:
+    def __init__(self, status_code, text, headers):
+        self.status_code, self.text, self.headers = status_code, text, headers
+
+
+def test_mcp_http_client_speaks_streamable_http():
+    from wonway.hsp_mcp import McpError, McpHttpClient
+
+    http = FakeHttp()
+    client = McpHttpClient("https://mcp-qa.example/", http=http)
+    assert [t["name"] for t in client.list_tools()] == list(HSP_TOOLS)
+    assert client.call_tool("get_chain_config", {}) == CHAIN_CONFIG
+    with pytest.raises(McpError, match="get_order failed: order not found"):
+        client.call_tool("get_order", {"flow_id": "x"})
+    # one initialize handshake, then every request carries the session id the server issued
+    assert http.requests[:3] == [("initialize", None), ("notifications/initialized", "s-1"), ("tools/list", "s-1")]
+    assert all(sid == "s-1" for _, sid in http.requests[1:])
+
+    with pytest.raises(McpError, match="QA allowlist"):
+        McpHttpClient("https://mcp-qa.example/", http=FakeHttp(blocked=True)).list_tools()
+    # tool errors reach the settlement flow as payment failures, not crashes
+    hsp = HspMcpClient(McpHttpClient("https://mcp-qa.example/", http=FakeHttp()).call_tool)
+    with pytest.raises(HspError, match="order not found"):
+        hsp.get_order({"flow_id": "x"})

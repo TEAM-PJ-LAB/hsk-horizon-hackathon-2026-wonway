@@ -16,8 +16,8 @@ dependencies = []
 chain = ["web3>=7,<8"]
 # Dashboard and API server
 server = ["fastapi>=0.115", "uvicorn>=0.30"]
-# Live HSP Agentic Payment (MCP) client
-hsp = ["mcp>=1.2"]
+# Live HSP Agentic Payment: MCP over HTTP (requests) and EIP-712 signing (eth-account)
+hsp = ["requests>=2.31", "eth-account>=0.13"]
 dev = ["pytest>=8", "httpx>=0.27"]  # httpx: FastAPI test client
 
 [project.scripts]
