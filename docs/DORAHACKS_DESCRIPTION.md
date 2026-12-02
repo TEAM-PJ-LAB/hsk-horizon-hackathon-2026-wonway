@@ -2,6 +2,8 @@
 
 **Website:** https://team-pj-lab.github.io/hsk-horizon-hackathon-2026-wonway/
 
+**Demo Day:** both team members will pitch in person in Seoul on December 5.
+
 WonWay is also entered in Agent Payments & A2A Settlement as [WonWay A2A Settlement](https://dorahacks.io/build/52848). Same codebase; that page covers the agent-to-agent settlement side.
 
 ## The problem

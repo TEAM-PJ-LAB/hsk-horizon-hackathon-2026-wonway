@@ -2,6 +2,8 @@
 
 **Website:** https://team-pj-lab.github.io/hsk-horizon-hackathon-2026-wonway/
 
+**Demo Day:** both team members will pitch in person in Seoul on December 5.
+
 WonWay is also entered in AI Agent Trading as [WonWay](https://dorahacks.io/build/52837). Same codebase; this page covers the agent-to-agent settlement side.
 
 ## The problem
