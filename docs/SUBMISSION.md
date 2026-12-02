@@ -36,7 +36,7 @@ tests that run against a local chain (a full settlement, and the HSKSwap setup o
 **Links:**
 - Repository: https://github.com/TEAM-PJ-LAB/hsk-horizon-hackathon-2026-wonway
 - DoraHacks builds: https://dorahacks.io/build/52837 (AI Agent Trading), https://dorahacks.io/build/52848 (Agent Payments & A2A Settlement)
-- Demo video: https://youtu.be/DcpSUCbOWSQ (46 s, live testnet run)
+- Demo video: https://youtu.be/FoRTAWa1UYE (82 s: dashboard run on HSK Chain testnet, the live HSP payment, HSKSwap trades)
 - Deployment (HSK Chain testnet, chain id 133):
   - FxDesk: https://testnet-explorer.hskchain.net/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15
   - SettlementRegistry: https://testnet-explorer.hskchain.net/address/0x66b36850daB1149bEFE40216c025826037706379

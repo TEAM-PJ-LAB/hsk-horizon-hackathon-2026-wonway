@@ -1,4 +1,4 @@
-**Demo video (46 s, live on HSK Chain testnet):** https://youtu.be/DcpSUCbOWSQ
+**Demo video (82 s: dashboard on HSK Chain testnet, the live HSP payment, HSKSwap trades):** https://youtu.be/FoRTAWa1UYE
 
 **Website:** https://team-pj-lab.github.io/hsk-horizon-hackathon-2026-wonway/
 
