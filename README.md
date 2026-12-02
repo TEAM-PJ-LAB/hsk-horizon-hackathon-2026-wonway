@@ -26,7 +26,7 @@ Built for the **HSK Chain Horizon Hackathon · Seoul**, entering both tracks ([W
 
 Deployed on 2026-12-01 to HSK Chain testnet (chain id 133). Deploying and seeding the stack cost
 0.0065 test HSK. Addresses are in [`deployments/133.json`](deployments/133.json).
-All six contracts are source-verified on the explorer (FxDesk as a partial match, see
+All seven contracts the team deployed, including the HSKSwap `UniV3Adapter`, are source-verified on the explorer (FxDesk as a partial match, see
 [Run on a chain](#run-on-a-chain)).
 
 | Contract | Address (Blockscout) |
