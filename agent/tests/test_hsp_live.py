@@ -329,3 +329,38 @@ def test_mcp_http_client_speaks_streamable_http():
     hsp = HspMcpClient(McpHttpClient("https://mcp-qa.example/", http=FakeHttp()).call_tool)
     with pytest.raises(HspError, match="order not found"):
         hsp.get_order({"flow_id": "x"})
+
+
+def test_sse_parser_handles_line_separators_inside_json_and_multiline_data():
+    from wonway.hsp_mcp import sse_messages
+
+    text = "支付 说明 end"  # U+2028/U+2029 may appear raw inside JSON strings
+    first = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"instructions": text}}, ensure_ascii=False)
+    body = f"event: message\r\ndata: {first}\r\n\r\nevent: message\ndata: {{\"jsonrpc\": \"2.0\",\ndata: \"id\": 2}}\n\n"
+    assert first.count(" ") == 1 and len(first.splitlines()) > 1  # what broke the first live run
+    messages = sse_messages(body)
+    assert messages[0]["result"]["instructions"] == text
+    assert messages[1] == {"jsonrpc": "2.0", "id": 2}
+
+
+def test_event_stream_is_decoded_as_utf8_whatever_requests_guesses():
+    from wonway.hsp_mcp import McpHttpClient
+
+    text = "本 MCP 服务名称：HSP Agentic Payment，仅允许 USD"  # 允 is E5 85 81 in UTF-8; 0x85 is a Latin-1 line break
+    frame = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"instructions": text}}, ensure_ascii=False)
+    raw = f"event: message\ndata: {frame}\n\n".encode("utf-8")
+
+    class Latin1Response:  # what requests does for text/event-stream with no charset
+        status_code = 200
+        headers = {"content-type": "text/event-stream", "mcp-session-id": "s-1"}
+        content = raw
+        text = raw.decode("iso-8859-1")
+
+    assert "\x85" in Latin1Response.text and len(Latin1Response.text.splitlines()) > 3  # what broke the live run
+
+    class Http:
+        def post(self, url, data, headers, timeout):
+            return Latin1Response()
+
+    client = McpHttpClient("https://mcp-qa.example/", http=Http())
+    assert client._rpc("initialize", {})["instructions"] == text

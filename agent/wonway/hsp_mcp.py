@@ -87,7 +87,10 @@ class McpHttpClient:
         if self.session_id:
             headers["mcp-session-id"] = self.session_id
         response = self.http.post(self.url, data=json.dumps(payload), headers=headers, timeout=self.timeout)
-        body = response.text or ""
+        # Decode as UTF-8 ourselves: for text/event-stream without a charset, requests falls back to
+        # ISO-8859-1, which turns the server's Chinese text into mojibake with stray line breaks.
+        raw = getattr(response, "content", None)
+        body = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else (response.text or "")
         if response.status_code == 403 and ("cloudflare" in body.lower() or "attention required" in body.lower()):
             raise McpError("blocked by the gateway firewall (HTTP 403): is this machine's public IP on HSP's QA allowlist?")
         if response.status_code >= 400:
@@ -98,9 +101,30 @@ class McpHttpClient:
         if not body.strip():
             return None
         if "text/event-stream" in (response.headers.get("content-type") or ""):
-            return [json.loads(line[5:].strip()) for line in body.splitlines()
-                    if line.startswith("data:") and line[5:].strip()]
+            return sse_messages(body)
         return json.loads(body)
+
+
+def sse_messages(body: str) -> list[Any]:
+    """Parse a server-sent-events body into its JSON messages.
+
+    Events end at a blank line and may carry several `data:` lines. Lines are split on
+    newlines only: `str.splitlines()` would also split on characters such as U+2028 that
+    may appear unescaped inside JSON strings (HSP's tool descriptions contain them).
+    """
+    messages: list[Any] = []
+    data: list[str] = []
+    for line in body.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if line == "":
+            if data:
+                messages.append(json.loads("\n".join(data)))
+                data = []
+        elif line.startswith("data:"):
+            value = line[5:]
+            data.append(value[1:] if value.startswith(" ") else value)
+    if data:
+        messages.append(json.loads("\n".join(data)))
+    return messages
 
 
 def _pick(reply: Any, request_id: int) -> dict[str, Any] | None:
