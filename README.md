@@ -22,6 +22,30 @@ Built for the **HSK Chain Horizon Hackathon · Seoul**, entering both tracks ([W
 > valueless test token. WonWay is token-agnostic: the KRW leg is one address in the
 > configuration and can point at a bank-issued KRW stablecoin once one exists.
 
+## Live on HSK Chain mainnet
+
+Deployed on 2026-12-05 to HSK Chain mainnet (chain 177). All seven contracts are source-verified on
+[Blockscout](https://hsk.blockscout.com). The owner key and the agent key are separate: only the owner
+can change limits or withdraw; the agent key (operator, rate updater and payment attester) can only
+trade and settle within the contract limits. Full record: `deployments/177.json`.
+
+| Contract | Address |
+| --- | --- |
+| FxDesk | [0x547457E7EFB89e0cD29A52a69e26526bC55EAC15](https://hsk.blockscout.com/address/0x547457E7EFB89e0cD29A52a69e26526bC55EAC15) |
+| SettlementRegistry | [0x66b36850daB1149bEFE40216c025826037706379](https://hsk.blockscout.com/address/0x66b36850daB1149bEFE40216c025826037706379) |
+| UniV3Adapter (HSKSwap) | [0x129768C5cbFE579006C37c32130CEBAdB3ad6221](https://hsk.blockscout.com/address/0x129768C5cbFE579006C37c32130CEBAdB3ad6221) |
+| DemoPool | [0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C](https://hsk.blockscout.com/address/0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C) |
+| DemoPoolAdapter | [0xB2C89a3D7C7ac85c14C919c943ddB8068cFadab7](https://hsk.blockscout.com/address/0xB2C89a3D7C7ac85c14C919c943ddB8068cFadab7) |
+| tUSD (test token) | [0xf475bA94aEfA5d56aF0cdFB5217305A12848C56F](https://hsk.blockscout.com/address/0xf475bA94aEfA5d56aF0cdFB5217305A12848C56F) |
+| tKRW (test token, no value) | [0x7796c96A0f15e0B98846ae43aB56f1Fd6376cce0](https://hsk.blockscout.com/address/0x7796c96A0f15e0B98846ae43aB56f1Fd6376cce0) |
+
+| Role | Address |
+| --- | --- |
+| Owner (limits, withdrawals) | `0xB95eeA721204118b34266B8822bB4cFa3f2eF76D` |
+| Agent (operator, rate updater, attester) | `0x0B0AC89EAD330b0e382888A6457425C6aE067404` |
+
+The settlement and trading records shown in the demo were produced on testnet (next section).
+
 ## Live on HSK Chain testnet
 
 Deployed on 2026-12-01 to HSK Chain testnet (chain id 133). Deploying and seeding the stack cost
@@ -178,7 +202,7 @@ is the owner's override for a larger move (it calls `FxDesk.forceSetRate`).
 
 Gas: deploying and seeding the full stack uses about 6.7 million gas (0.0065 HSK on testnet at
 1 gwei). Get test HSK from the [faucet](https://faucet.hsk.xyz/faucet).
-`npm run deploy:mainnet` deploys the same stack to HSK Chain mainnet (177).
+`npm run deploy:mainnet` deploys the same stack to HSK Chain mainnet (177); set `OPERATOR_ADDRESS` to keep the agent key separate from the owner.
 
 ## Tests
 
@@ -197,6 +221,7 @@ cd agent && python -m pytest         # 130 tests; 11 more run against a local no
 | --- | --- |
 | Contracts, agent, settlement flow, chat, dashboard, CLI | Done and tested |
 | On-chain execution (web3) | Verified end to end on a local node (11 tests: 6 on the demo pool, 5 on Uniswap V3) |
+| HSK Chain mainnet deployment | Live since 2026-12-05; all contracts source-verified, owner and agent keys separated; `deployments/177.json` |
 | HSK Chain testnet deployment | Live since 2026-12-01; addresses above and in `deployments/133.json` |
 | Live HSP payment | Live on HSP's QA gateway since 2026-12-02: `wonway hsp-pay` runs create_order, prepare_payment, local EIP-712 signing, finalize, submit and query_payment ([first payment](docs/HSP_LIVE_RUN.md)). The dashboard's demo invoices still use the local stand-in, so they need no wallet confirmation |
 | HSKSwap venue | Live on testnet since 2026-12-02 (trades above). The tKRW/tUSD pool is the team's own, with one position, because no KRW stablecoin pool exists yet |
@@ -206,7 +231,7 @@ settlement agent that attests HSP payments is a trusted role; and tKRW has no va
 
 ## Roadmap
 
-1. HSK Chain mainnet deployment, then HSP production payments.
+1. HSP production payments (HSK Chain mainnet deployment done on 2026-12-05).
 2. A regulated KRW stablecoin in place of tKRW once one is issued, in HSKSwap pools with outside liquidity.
 3. On-chain verification of HSP payment receipts in place of the trusted attester.
 4. Multi-corridor support (KRW/HKD, KRW/USD) and exporter-side accounting exports.

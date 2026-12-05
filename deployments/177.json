@@ -1,0 +1,38 @@
+{
+  "chainId": 177,
+  "network": "hskMainnet",
+  "deployedAt": "2026-12-05T06:45:39.389Z",
+  "deployer": "0xB95eeA721204118b34266B8822bB4cFa3f2eF76D",
+  "operator": "0x0B0AC89EAD330b0e382888A6457425C6aE067404",
+  "attester": "0x0B0AC89EAD330b0e382888A6457425C6aE067404",
+  "seller": "0xB95eeA721204118b34266B8822bB4cFa3f2eF76D",
+  "initialRate": "1400",
+  "venue": "hskswap",
+  "gasSpentNative": "3.228876944751565678",
+  "contracts": {
+    "tUSD": "0xf475bA94aEfA5d56aF0cdFB5217305A12848C56F",
+    "tKRW": "0x7796c96A0f15e0B98846ae43aB56f1Fd6376cce0",
+    "DemoPool": "0xFF2d5A8D0dc0b35a749D19bB73436104B5010e5C",
+    "DemoPoolAdapter": "0xB2C89a3D7C7ac85c14C919c943ddB8068cFadab7",
+    "SettlementRegistry": "0x66b36850daB1149bEFE40216c025826037706379",
+    "FxDesk": "0x547457E7EFB89e0cD29A52a69e26526bC55EAC15",
+    "HSKSwapPool": "0x20A9F0474d2E7a80f4CB7c4C119EB04E54563A6f",
+    "UniV3Adapter": "0x129768C5cbFE579006C37c32130CEBAdB3ad6221"
+  },
+  "hskswap": {
+    "router": "0x2c16f75b95Cf1390c328aB70e2CEE7f4b80bD8F3",
+    "quoter": "0x603f70466fDdbE3F238220B9a74FFF419a2BbFDD",
+    "factory": "0x972cA9D1662F5e029cD18327D29026532E84c742",
+    "positionManager": "0xDF0A9b833Db0E4CeEa103A4408f3B68e7FC0cad5",
+    "pool": "0x20A9F0474d2E7a80f4CB7c4C119EB04E54563A6f",
+    "fee": 500,
+    "startRate": "1400",
+    "positionId": "168",
+    "tickLower": -351010,
+    "tickUpper": -346940,
+    "liquidity": "35313929842060628141",
+    "tick": -348770,
+    "setupAt": "2026-12-05T06:46:38.746Z",
+    "gasSpentNative": "2.879377229529095701"
+  }
+}
